@@ -6,7 +6,7 @@
 |---|---|
 | API не стартует | `docker compose ps` и `docker compose logs chat-service chat_db`. В Spring для `com.ssau.chat` выставлен TRACE, корневой уровень — ERROR. Проверить подключение к PostgreSQL и наличие параметров подписи JWT. [Конфигурация](../../src/main/resources/application.yaml) |
 | HTTP работает, сообщение не появляется онлайн | Проверить браузерную консоль, соединение `/ws` и сообщения Spring о подключении, отключении и ошибке транспорта. Сообщение, созданное текущим REST-методом, сохраняется без WS-рассылки. [WS на сервере](../../src/main/java/com/ssau/chat/controller/WsConfig.java) · [Клиент](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [Путь сообщения](../architecture/messaging.md) |
-| Требуется передать фрагмент лога | Инициализатор пользователя пишет access token, обработчик STOMP — запрос сообщения, диалог Angular выводит загруженную историю. Перед передачей фрагмента исключить токены, текст и персональные данные. [Инициализация](../../src/main/java/com/ssau/chat/service/UserInitService.java) · [Обработчик](../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [Диалог](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) |
+| Проверить журналы после входа и отправки | Введите контрольную фразу в тестовом чате, откройте историю и проверьте вывод сервера и консоль браузера на фразу и выданные тестовые токены. Ожидается ноль совпадений. Для клиента применяются изменения SEC-01 поверх закреплённой версии Angular. [Проверка SEC-01](../backlog/security/SEC-01.md) |
 
 ## Схема мониторинга
 

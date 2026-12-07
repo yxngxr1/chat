@@ -3,10 +3,13 @@ package com.ssau.chat.entity;
 import com.ssau.chat.entity.enums.ChatType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
+@DynamicUpdate
 @Entity
 @Table(name = "chat") // Название таблицы в БД
 @Data

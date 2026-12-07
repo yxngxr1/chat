@@ -5,7 +5,10 @@ import com.ssau.chat.entity.enums.ChatType;
 import com.ssau.chat.entity.enums.Role;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,11 +18,16 @@ import java.util.*;
 import java.util.concurrent.*;
 
 @Slf4j
+@Profile("dev")
 @Service
 @RequiredArgsConstructor
 public class TestDataGeneratorService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final PasswordEncoder passwordEncoder;
+
+    @Value("${CHAT_DEMO_GENERATOR_PASSWORD:}")
+    private String generatorPassword;
 
     private static final int USER_COUNT = 1000000;   // Количество пользователей
     private static final int CHAT_COUNT = 100000;    // Количество чатов
@@ -35,7 +43,10 @@ public class TestDataGeneratorService {
     public void generateTestData() {
         log.info("Generating test data...");
 
-        List<Long> userIds = generateUsers();
+        if (generatorPassword.isBlank()) {
+            throw new IllegalArgumentException("Set CHAT_DEMO_GENERATOR_PASSWORD to generate users");
+        }
+        List<Long> userIds = generateUsers(passwordEncoder.encode(generatorPassword));
         List<Long> chatsIds = generateChats(userIds);
         List<ChatUserId> chatUsers = generateChatUsers(chatsIds, userIds);
 
@@ -43,7 +54,7 @@ public class TestDataGeneratorService {
         log.info("Messages generated in count: {}", chatUsers.size() * MESSAGES_PER_CHAT_USER);
     }
 
-    private List<Long> generateUsers() {
+    private List<Long> generateUsers(String passwordHash) {
         log.info("Starting user generation for {} users", USER_COUNT);
         String sql = "INSERT INTO app_user (username, email, password, role, created_at) VALUES (?, ?, ?, ?, ?)";
 
@@ -57,7 +68,7 @@ public class TestDataGeneratorService {
             users.add(new Object[]{
                     "user" + i,
                     "user" + i + "@example.com",
-                    "password" + i,
+                    passwordHash,
                     Role.ROLE_USER.name(),
                     Timestamp.valueOf(now)
             });

@@ -4,19 +4,14 @@ import com.ssau.chat.dto.Auth.LoginResponse;
 import com.ssau.chat.dto.User.UserCreateRequest;
 import com.ssau.chat.dto.User.UserDTO;
 import com.ssau.chat.dto.User.UserUpdateRequest;
-import com.ssau.chat.entity.ChatEntity;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.mapper.UserMapper;
 import com.ssau.chat.repository.UserRepository;
 import com.ssau.chat.security.service.JwtService;
-import com.ssau.chat.service.utils.ChatServiceHelper;
 import com.ssau.chat.service.utils.UserServiceHelper;
 import jakarta.persistence.EntityNotFoundException;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,7 +21,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserService implements UserDetailsService {
@@ -36,7 +30,7 @@ public class UserService implements UserDetailsService {
 
     private final ChatUserService chatUserService;
 
-    private final ChatServiceHelper chatServiceHelper;
+    private final ChatAccessPolicy accessPolicy;
     private final UserServiceHelper userServiceHelper;
 
     private final UserRepository userRepository;
@@ -131,12 +125,7 @@ public class UserService implements UserDetailsService {
     }
 
     public List<UserDTO> getAllUsersByChatId(Long chatId, UserEntity userDetails) {
-        if (!chatUserService.userInChat(chatId, userDetails.getId())) {
-            throw new AccessDeniedException("You are not in this chat");
-        }
-        
-        ChatEntity chat = chatServiceHelper.findChatById(chatId);
-
+        accessPolicy.requireMember(chatId, userDetails.getId());
         return chatUserService.findAllUsersByChatId(chatId);
     }
 

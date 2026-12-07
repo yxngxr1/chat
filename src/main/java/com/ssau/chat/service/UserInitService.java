@@ -1,14 +1,16 @@
 package com.ssau.chat.service;
 
-import com.ssau.chat.dto.Auth.LoginResponse;
 import com.ssau.chat.dto.User.UserCreateRequest;
 import com.ssau.chat.service.utils.UserServiceHelper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 @Slf4j
+@Profile("dev")
 @Service
 @RequiredArgsConstructor
 public class UserInitService {
@@ -16,18 +18,24 @@ public class UserInitService {
     private final UserServiceHelper userServiceHelper;
     private final UserService userService;
 
+    @Value("${chat.demo.username:}")
+    private String username;
+    @Value("${chat.demo.email:}")
+    private String email;
+    @Value("${chat.demo.password:}")
+    private String password;
+
     @PostConstruct
     public void initDefaultUser() {
-        String username = "godji";
-        String email = "1@1.ru";
-        String password = "123";
-
+        if (username.isBlank() && email.isBlank() && password.isBlank()) {
+            return;
+        }
+        if (username.isBlank() || email.isBlank() || password.isBlank()) {
+            throw new IllegalStateException("Set CHAT_DEMO_USERNAME, CHAT_DEMO_EMAIL and CHAT_DEMO_PASSWORD together");
+        }
         if (!userServiceHelper.userExistByUsername(username)) {
-            UserCreateRequest request = new UserCreateRequest(username, email, password);
-            LoginResponse response = userService.createUser(request);
-            log.info("User '{}' created. Token: {}", username, response.getAccessToken());
-        } else {
-            log.info("User '{}' already exists.", username);
+            userService.createUser(new UserCreateRequest(username, email, password));
+            log.info("Demo user created");
         }
     }
 }

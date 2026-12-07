@@ -5,9 +5,7 @@ import com.ssau.chat.entity.UserEntity;
 import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.Message;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -23,30 +21,27 @@ public class WsExceptionHandler {
     private final SimpMessagingTemplate messagingTemplate;
 
     @MessageExceptionHandler(ConstraintViolationException.class)
-    public void handleValidationException(ConstraintViolationException e, Message message) {
-        SimpMessageHeaderAccessor headerAccessor = SimpMessageHeaderAccessor.wrap(message);
-        Principal principal = headerAccessor.getUser();
-
-        Long userId = getCurrentUserId(principal);
-        if (userId != null) {
-//            log.debug(userId.toString());
-            messagingTemplate.convertAndSendToUser(
-                    String.valueOf(userId), "/queue/messages",
-                    new WsMessageErrorResponse("Ошибка валидации: " + e.getMessage())
-            );
-        }
+    public void handleValidationException(Principal principal) {
+        sendError(principal, "Ошибка валидации");
     }
 
     @MessageExceptionHandler(AccessDeniedException.class)
-    public void handleAccessDeniedException(AccessDeniedException e, Principal principal) {
-        log.warn("Access denied for user {}: {}", principal.getName(), e.getMessage());
+    public void handleAccessDeniedException(Principal principal) {
+        log.warn("STOMP access denied");
+        sendError(principal, "Ошибка доступа");
+    }
 
+    @MessageExceptionHandler(Exception.class)
+    public void handleUnexpectedException(Exception error, Principal principal) {
+        log.error("STOMP request failed: {}", error.getClass().getSimpleName());
+        sendError(principal, "Ошибка обработки сообщения");
+    }
+
+    private void sendError(Principal principal, String error) {
         Long userId = getCurrentUserId(principal);
         if (userId != null) {
-            messagingTemplate.convertAndSendToUser(
-                    String.valueOf(userId), "/queue/messages",
-                    new WsMessageErrorResponse("Ошибка доступа: " + e.getMessage())
-            );
+            messagingTemplate.convertAndSendToUser(String.valueOf(userId), "/queue/messages",
+                    new WsMessageErrorResponse(error));
         }
     }
 

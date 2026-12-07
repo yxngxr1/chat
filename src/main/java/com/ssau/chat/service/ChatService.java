@@ -15,14 +15,13 @@ import com.ssau.chat.entity.enums.ChatType;
 import com.ssau.chat.mapper.ChatMapper;
 import com.ssau.chat.repository.ChatRepository;
 import com.ssau.chat.repository.ChatUserRepository;
-import com.ssau.chat.repository.MessageRepository;
 import com.ssau.chat.repository.UserRepository;
 import com.ssau.chat.service.utils.ChatServiceHelper;
 import com.ssau.chat.service.utils.UserServiceHelper;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
@@ -35,7 +34,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ChatService {
 
-    private final ChatUserService chatUserService;
+    private final ChatAccessPolicy accessPolicy;
 
     private final UserServiceHelper userServiceHelper;
     private final ChatServiceHelper chatServiceHelper;
@@ -43,7 +42,6 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final UserRepository userRepository;
     private final ChatUserRepository chatUserRepository;
-    private final MessageRepository messageRepository;
 
     public ChatDTO createChatWithUsers(ChatCreateRequest chatCreateRequest, UserDetails userDetails) {
         UserEntity creator = userServiceHelper.findUserByUsername(userDetails.getUsername());
@@ -59,9 +57,7 @@ public class ChatService {
     }
 
     public ChatDTO getChatById(Long chatId, UserEntity userDetails) {
-        if (!chatUserService.userInChat(chatId, userDetails.getId())) {
-            throw new AccessDeniedException("You are not in this chat");
-        }
+        accessPolicy.requireMember(chatId, userDetails.getId());
 
         ChatEntity chat = chatServiceHelper.findChatById(chatId);
 
@@ -222,12 +218,11 @@ public class ChatService {
         return chatUserRepository.findSelfChat(userId);
     }
 
+    @Transactional
     public ChatUserCreateResponse addUsersToChat(Long chatId, ChatUserCreateRequest chatUserCreateRequest, UserEntity userDetails) {
-        ChatEntity chat = chatServiceHelper.findChatById(chatId);
+        ChatEntity chat = chatForUpdate(chatId);
 
-        if (!chatUserService.userInChat(chatId, userDetails.getId())) {
-            throw new AccessDeniedException("You are not in this chat");
-        }
+        accessPolicy.requireMember(chatId, userDetails.getId());
 
         if (chat.getType() != ChatType.GROUP) {
             throw new IllegalArgumentException(String.format("Chat type %s is not supported adding users", chat.getType()));
@@ -243,19 +238,18 @@ public class ChatService {
         return chatUserCreateResponse;
     }
 
+    @Transactional
     public ChatUserDeleteResponse leaveUserFromChat(Long chatId, ChatUserDeleteRequest chatUserDeleteRequest, UserEntity userDetails) {
-        ChatEntity chat = chatServiceHelper.findChatById(chatId);
+        ChatEntity chat = chatForUpdate(chatId);
 
-        if (!chatUserService.userInChat(chatId, userDetails.getId())) {
-            throw new AccessDeniedException("You are not in this chat");
-        }
-
-        if (!chatServiceHelper.userIsChatCreator(userDetails.getId(), chat.getCreator().getId())) {
-            throw new AccessDeniedException("You are not creator of this chat");
-        }
+        accessPolicy.requireCreator(chat, userDetails.getId());
 
         if (chat.getType() != ChatType.GROUP) {
             throw new IllegalArgumentException(String.format("Chat type %s is not supported deleting users", chat.getType()));
+        }
+
+        if (chatUserDeleteRequest.getUserIds().contains(chat.getCreator().getId())) {
+            throw new IllegalArgumentException("The creator must remain in the group");
         }
 
         List<Long> newUsers = deleteChatUsers(chat, new HashSet<>(chatUserDeleteRequest.getUserIds()));
@@ -270,11 +264,9 @@ public class ChatService {
 
     @Transactional
     public void deleteChat(Long chatId, UserEntity userDetails) {
-        ChatEntity chat = chatServiceHelper.findChatById(chatId);
+        ChatEntity chat = chatForUpdate(chatId);
 
-        if (!chatServiceHelper.userIsChatCreator(userDetails.getId(), chat.getCreator().getId())) {
-            throw new AccessDeniedException("You are not creator of this chat");
-        }
+        accessPolicy.requireCreator(chat, userDetails.getId());
 
         chatRepository.delete(chat);
 
@@ -288,23 +280,20 @@ public class ChatService {
     }
 
     @Transactional
-    public ChatDTO updateChat(Long chatId, ChatUpdateRequest chatUpdateRequest, UserDetails userDetails) {
-        ChatEntity chat = chatServiceHelper.findChatById(chatId);
-        UserEntity user = userServiceHelper.findUserByUsername(userDetails.getUsername());
-
-        // является ли пользователь владельцем чата
-//        if (!chatServiceHelper.userIsChatCreator(user, chat)) {
-//            throw new AccessDeniedException("Only creator can edit");
-//        }
-
-        log.debug(chatUpdateRequest.toString());
-        chat.setName(chatUpdateRequest.getName());
-        chat.setDescription(chatUpdateRequest.getDescription());
-
-        ChatEntity updatedChat = chatRepository.save(chat);
-        return ChatMapper.toDto(updatedChat);
+    public ChatDTO updateChat(Long chatId, ChatUpdateRequest request, UserEntity actor) {
+        ChatEntity chat = chatForUpdate(chatId);
+        if (request.hasDescription() && !Objects.equals(request.getDescription(), chat.getDescription())) {
+            accessPolicy.requireCreator(chat, actor.getId());
+            chat.setDescription(request.getDescription());
+        }
+        if (request.getName() != null) {
+            chat.setName(request.getName());
+        }
+        return ChatMapper.toDto(chat);
     }
 
-
-
+    private ChatEntity chatForUpdate(Long chatId) {
+        return chatRepository.findForUpdate(chatId)
+                .orElseThrow(() -> new EntityNotFoundException("Chat not found"));
+    }
 }

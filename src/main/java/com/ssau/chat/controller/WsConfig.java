@@ -73,13 +73,13 @@ public class WsConfig implements WebSocketMessageBrokerConfigurer {
 
                     @Override
                     public void afterConnectionClosed(WebSocketSession session, org.springframework.web.socket.CloseStatus closeStatus) throws Exception {
-                        log.info("Client disconnected: {}. Status: {}", session.getId(), closeStatus);
+                        log.info("Client disconnected: {}. Status: {}", session.getId(), closeStatus.getCode());
                         super.afterConnectionClosed(session, closeStatus);
                     }
 
                     @Override
                     public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
-                        log.error("Transport error for client {}: {}", session.getId(), exception.getMessage());
+                        log.error("Transport error for client {}: {}", session.getId(), exception.getClass().getSimpleName());
                         super.handleTransportError(session, exception);
                     }
                 };
