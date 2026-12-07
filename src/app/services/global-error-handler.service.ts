@@ -16,10 +16,9 @@ export class GlobalErrorHandler implements ErrorHandler {
     if (error instanceof HttpErrorResponse) {
         this.handleHttpError(error, snackBar, router, authService);
     } else {
-        this.handleClientError(error, snackBar);
+        this.handleClientError(snackBar);
     }
 
-    console.debug('Произошла ошибка:', error);
   }
 
   private handleHttpError(
@@ -57,9 +56,9 @@ export class GlobalErrorHandler implements ErrorHandler {
     }
   }
 
-  private handleClientError(error: any, snackBar: MatSnackBar): void {
+  private handleClientError(snackBar: MatSnackBar): void {
     this.showSnackbar(snackBar, 'Произошла ошибка в приложении');
-    console.error(error);
+    console.error('Ошибка приложения');
   }
 
   private showSnackbar(snackBar: MatSnackBar, message: string): void {

@@ -31,7 +31,6 @@ export class AuthService {
 
   login(jwt: LoginResponse): void {
     const decodedToken = this.decodeToken(jwt.accessToken);
-    // console.log('токен:', decodedToken);
     this.setTokens(jwt.accessToken, jwt.refreshToken);
     this.isAuthenticatedSubject.next(true);
     this.router.navigate(['/']);
@@ -112,7 +111,7 @@ export class AuthService {
       const decodedPayload = atob(payload); // Декодируем из base64
       return JSON.parse(decodedPayload); // Преобразуем в объект
     } catch (e) {
-      console.error('Ошибка декодирования токена:', e);
+      console.error('Ошибка декодирования токена');
       return null;
     }
   }

@@ -41,7 +41,6 @@ export class LoginComponent {
   onLoginSubmit() {
     this.api.apiService.login(this.loginRequest).subscribe({
       next: (response) => {
-        console.log(response);
         this.authService.login(response);
       },
       error: (error) => {
