@@ -47,8 +47,8 @@ export class WebSocketService {
           this.handleIncomingMessage(message, userId);
         });
       },
-      onStompError: (frame) => {
-        console.error('STOMP error:', frame);
+      onStompError: () => {
+        console.error('STOMP error');
       }
     });
 
@@ -59,7 +59,6 @@ export class WebSocketService {
     const receivedData = JSON.parse(message.body);
 
     if (receivedData.error) {
-        console.error("Ошибка от сервера:", receivedData.error);
         this.snackBar.open(`${receivedData.error}`, 'Закрыть', {
             duration: 3000,
             verticalPosition: 'top',
@@ -70,7 +69,6 @@ export class WebSocketService {
 
     const receivedMessage: MessageDTO = receivedData;
     this.messageSubject.next(receivedMessage);
-    // console.log(receivedMessage);
 
     if (receivedMessage.senderId !== Number(userId)) {
         this.snackBar.open(`${receivedMessage.senderId}: ${receivedMessage.content}`, 'Закрыть', {

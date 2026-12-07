@@ -12,7 +12,6 @@ export class SidenavService {
   }
 
   openSidenav() {
-    console.log(this.sidenav)
     this.sidenav?.open();
   }
 

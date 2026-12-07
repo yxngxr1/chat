@@ -89,13 +89,9 @@ export class ChatDialogComponent implements OnInit {
             this.users = response.users;
             this.usersMap = new Map(response.users.map(user => [user.id, user]));
             this.messages$.next(response.messages); // сохраняем сообщения в subjects
-            console.log('Chat Info:', response.chatInfo);
-            console.log('Messages:', response.messages);
-            console.log('Users:', response.users);
           },
-          error: (error) => {
-            // Обработка ошибок
-            console.error('Ошибка при загрузке данных:', error);
+          error: () => {
+            console.error('Не удалось загрузить чат');
           },
           complete: () => {
             console.log('Загрузка завершена');

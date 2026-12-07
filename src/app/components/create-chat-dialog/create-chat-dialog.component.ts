@@ -77,7 +77,7 @@ export class CreateChatDialogComponent {
   
     this.api.apiService.createChat(createChatRequest).subscribe({
       next: (chat: ChatDTO) => {
-        console.log('Чат создан:', chat);
+        console.log('Чат создан:', chat.id);
         this.dialogRef.close(chat);
       }
     });
