@@ -4,18 +4,14 @@
 
 | Что собрать или проверить | Точка входа |
 |---|---|
-| Spring | JDK 21. Maven Wrapper 3.9.9 использует Spring Boot 3.4.4. `sh mvnw test` запускает JUnit, `sh mvnw package` собирает JAR. Единственный тест загружает контекст Spring и нуждается в настроенной БД и JWT-параметрах. [POM](../../pom.xml) · [Тест](../../src/test/java/com/ssau/chat/ChatApplicationTests.java) |
-| Альтернативная JVM-сборка | Gradle Wrapper 8.12.1, Spring Boot 3.4.3. `sh gradlew build`. Dockerfile собирает через Maven с `-DskipTests` и запускает JRE 21. [Gradle](../../build.gradle) · [Dockerfile](../../Dockerfile) |
+| Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. С отдельной тестовой PostgreSQL и параметрами из [.env.example](../../.env.example) выполнить `sh gradlew clean test bootJar`. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../build.gradle.kts) · [Тест](../../src/test/java/com/ssau/chat/ChatApplicationTests.java) |
+| Образ бэкенда | `docker build -t chat-service:local .` собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../Dockerfile) |
 | Angular | `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. В исходниках 13 файлов `*.spec.ts`, большинство проверяют создание компонента. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/package.json) · [Конфигурация](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/angular.json) · [Dockerfile](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/Dockerfile) |
 | Состав версии | Пара git-ссылок на компоненты в сборочном репозитории. В просмотренных ревизиях трёх проектов нет workflow для сборки и выката. [Версии](../repositories.md) |
 
-### Сборка с интерфейсом в одном JAR
-
-В `maven-build-instruction` есть родительский POM и отдельные POM для фронта и бэка. Для этого варианта создают отдельный каталог сборки с клонами `chat-web/` и `chat/`. Три соответствующих POM устанавливают в корень и каталоги модулей этой копии. Родительский Maven-проект собирает Angular, а backend-модуль копирует `dist/chat-web/browser` в `classes/static`. Из корня такой сборки выполняют `mvn clean install`, затем `java -jar chat/target/chat-backend-0.0.1-SNAPSHOT.jar` с настроенными БД и окружением. [Родительский POM](../../maven-build-instruction/pom.xml) · [Фронтенд](../../maven-build-instruction/front/pom.xml) · [Бэкенд](../../maven-build-instruction/back/pom.xml)
-
 ## План
 
-Свести JVM-сборку к Gradle Wrapper и Kotlin DSL с JDK 21. Сначала добиться паритета JAR, проверок и Docker-сборки, затем убрать Maven. Kotlin вводить постепенно. Для Spring Cloud Gateway достаточно отдельного приложения со starter и конфигурацией маршрутов.
+Kotlin вводить постепенно. Для Spring Cloud Gateway достаточно отдельного приложения со starter и конфигурацией маршрутов.
 
 ## Путь релиза
 
