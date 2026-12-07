@@ -1,0 +1,42 @@
+# От отправки сообщения до прочтения
+
+## Сейчас
+
+```mermaid
+sequenceDiagram
+    participant A as Angular отправителя
+    participant S as Spring STOMP
+    participant P as PostgreSQL
+    participant B as Браузер участника
+    A->>S: CONNECT через /ws с Bearer JWT
+    B->>S: Подписка на личную очередь
+    A->>S: SEND /app/chat
+    S->>S: Проверить DTO и членство отправителя
+    S->>P: Сохранить сообщение
+    P-->>S: ID сохранённой записи
+    S->>P: Получить участников чата
+    loop Каждый участник, включая отправителя
+        S-->>B: Попытка доставки MessageDTO в очередь пользователя
+    end
+```
+
+- **Браузер.** Страница чатов открывает одно соединение через SockJS. Angular подписывается на `/user/{userId}/queue/messages`. Диалог публикует `chatId`, `senderId` и `content` в `/app/chat` и сразу очищает поле ввода. DTO требует `senderId`, а сервер берёт фактического автора из аутентифицированного principal. [Клиент STOMP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [Диалог](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [Обработчик Spring](../../src/main/java/com/ssau/chat/service/WsMessageService.java)
+- **Два пути записи.** STOMP вызывает `createMessage` и затем `convertAndSendToUser` для каждого участника. HTTP `POST /api/messages/chat/{chatId}` вызывает `sendMessage`, сохраняет запись и возвращает DTO. У HTTP-пути собственная реализация без публикации в очередь. Редактирование и удаление также проходят через HTTP. [REST-контроллер](../../src/main/java/com/ssau/chat/controller/MessageController.java) · [Запись](../../src/main/java/com/ssau/chat/service/MessageService.java)
+- **Границы доставки.** Брокер Spring находится в памяти одного процесса. Префикс `/user` задан и для simple broker, и для назначения пользователю. В коде клиент подписан по числовому ID, в STOMP principal загружается по имени пользователя. Эти детали важны при проверке адресации. Фабрика клиента повторно возвращает тот же SockJS-объект. [Конфигурация](../../src/main/java/com/ssau/chat/controller/WsConfig.java) · [Аутентификация соединения](../../src/main/java/com/ssau/chat/security/WsSecurityInterceptor.java) · [WS-ошибки](../../src/main/java/com/ssau/chat/exceptions/WsExceptionHandler.java)
+- **Прочтение.** В списке чатов Angular ведёт `unreadCount` в памяти, начинает с нуля и сбрасывает при выборе чата. Это состояние одной вкладки. [Сервис чатов](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/chat.service.ts) · [Список чатов](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-list/chat-list.component.ts)
+
+## План
+
+| Событие | Поведение и смысл |
+|---|---|
+| Пользователь нажал «Отправить» | Angular создаёт `clientMessageId`, отправляет команду по HTTPS и хранит черновик до ответа. Chat проверяет членство и атомарно пишет сообщение с outbox. Commit означает «отправлено». Повтор возвращает прежний ID. [MSG-01](../backlog/messages/MSG-01.md) |
+| Получатель онлайн | Издатель из Chat публикует ID и версию события в Redis. Delivery Service подписывается на канал пользователя при первом локальном соединении и отписывается при последнем. Сокеты и Redis-подписки принадлежат конкретной реплике Delivery Service. Текст первого релиза выдаёт Chat с актуальной проверкой прав. |
+| Получатель вернулся или пропустил событие | После переподключения браузера или восстановления соединения Delivery Service с Redis клиент догружает упорядоченные изменения по серверному курсору. Одинаковый `eventId` применяется один раз. Устаревший курсор требует свежего снимка. У страниц истории отдельный курсор. |
+| Устройство подтвердило получение или пользователь открыл сообщение | «Доставлено» требует подтверждения устройства. Для «прочитано» Chat хранит максимальную просмотренную позицию для пары «пользователь, чат». Чтение на втором устройстве может только продвинуть позицию. |
+| Появился мобильный клиент | Модуль push в Delivery получает задания через надёжную очередь, учитывает настройки устройства, устраняет дубли и повторяет временные ошибки APNs/FCM. |
+
+**Объединение истории и событий.** Сейчас список сообщений при загрузке страницы истории заменяется или дополняется снимком из Angular. В целевом клиенте записи из HTTP и WebSocket объединяются по ID и версии, чтобы запоздавший ответ с историей сохранял более новые изменения. [Диалог Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts)
+
+**Переход клиентов.** До переключения старого клиента разделить префиксы STOMP, подписывать на собственную очередь по серверному principal, создавать SockJS заново с актуальным токеном при reconnect. Затем включить HTTP-команду и версионированный `/ws/events`, переключить Angular и вывести старый маршрут после перехода клиентов. [Выбор транспорта](decisions/001-message-delivery.md)
+
+Механизмы восстановления после пропуска событий можно сопоставить с курсорами Telegram и возобновлением сессии Discord. Отдельные устройства получателя рассмотрены в описании WhatsApp multi-device. [Telegram Updates](https://core.telegram.org/api/updates) · [Telegram readHistory](https://core.telegram.org/method/messages.readHistory) · [Discord Gateway](https://docs.discord.com/developers/events/gateway) · [WhatsApp multi-device](https://engineering.fb.com/2021/07/14/security/whatsapp-multi-device/)

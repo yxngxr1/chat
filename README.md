@@ -1,71 +1,24 @@
-# Проект Chat Messenger
+# VTelegramme
 
-Проект включает два компонента: бэкенд на Spring и фронтенд на Angular. Описание двух подходов для сборки.
+Мессенджер для личных и групповых чатов. Сервер в этом репозитории работает на Spring Boot, хранит переписку в PostgreSQL и доставляет сообщения по WebSocket.
 
-## 1. Только API
+**[Запустить мессенджер локально →](docs/operations/local.md)** · [Репозитории сервера, клиента и сборки](docs/repositories.md)
 
-### Сборка с Gradle
+## Архитектура
 
-1. Клонируйте репозиторий:
-   ```bash
-   git clone https://github.com/yxngxr1/chat.git
-   cd chat
-   
-2. Настройте .env файл окружения по образцу .env.example
+**[Схемы системы](docs/architecture.md)** — текущая реализация и план перехода к отдельному сервису доставки.
 
-3. Соберите и запустите проект:
-   ```bash
-   ./gradlew build
-   java -jar .\build\libs\chat-0.0.1-SNAPSHOT.jar
-   ```
+[Путь сообщения](docs/architecture/messaging.md) · [Вход и права](docs/architecture/identity-access.md) · [Хранение и поиск](docs/architecture/data-search.md)
 
-### Сборка с Maven
-1. Клонируйте репозиторий:
-   ```bash
-   git clone https://github.com/yxngxr1/chat.git
-   cd chat
+## План и задачи
 
-2. Настройте .env файл окружения по образцу .env.example
+- **[Планы по кварталам](PROJECT-PLAN.md)** — цели, сроки и текущий квартал.
+- **[Бэклог](docs/backlog)** — очереди по направлениям. В каждом тикете указаны результат, зависимости и критерии приёмки.
 
-3. Соберите и запустите проект:
-   ```bash
-   mvn clean install
-   mvn spring-boot:run
-   ```
-   или
-   ```bash
-   ./mvnw clean install
-   ./mvnw spring-boot:run
-   ```
-#### После выполнения этих шагов API будет доступно на локальном сервере по умолчанию (http://localhost:8080).
-#### Посмотреть спецификацию openapi можно по http://localhost:8080/swagger-ui/index.html
+## Эксплуатация
 
-## 2. Api с выдачей клиентского web интерфейса (статики)
+[Окружения и реплики](docs/operations/environments.md) · [Сборка и релизы](docs/operations/delivery.md) · [Мониторинг](docs/operations/observability.md) · [Проверки релиза](docs/operations/coverage.md)
 
-1. Создайте общую директорию для сборки
-   ```bash
-   mkdir chat
-   cd chat
+---
 
-2. Клонируйте репозитории:
-   ```bash
-   git clone https://github.com/yxngxr1/chat.git
-   git clone https://github.com/yxngxr1/chat-web.git
-
-3. Установить конфигурационные файлы для maven
-   ```bash
-   cp ./chat/maven-build-instruction/pom.xml ./
-   cp ./chat/maven-build-instruction/back/pom.xml ./chat/
-   cp ./chat/maven-build-instruction/front/pom.xml ./chat-web/
-   cp ./chat/.env.example ./
-
-4. Настройте .env файл окружения по образцу .env.example в ./ и в ./chat
-
-5. Соберите и запустите проект
-   ```bash
-   mvn clean install
-   java -jar .\chat\target\chat-backend-0.0.1-SNAPSHOT.jar
-
-#### После выполнения этих шагов API с выдачей web (spa) приложения будет доступен на локальном сервере по умолчанию (http://localhost:8080).
-![img.png](maven-build-instruction/img.png)
-![img_1.png](maven-build-instruction/img_1.png)
+[Навигатор для агента](AGENTS.md)
