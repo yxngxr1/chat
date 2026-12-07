@@ -1,0 +1,18 @@
+# Вход, сессии и права
+
+## Сейчас
+
+| Операция | Как реализована |
+|---|---|
+| Регистрация и вход | `POST /api/users` создаёт пользователя с хешем BCrypt. `POST /api/auth/access_token` проверяет логин и пароль. Оба пути возвращают пару JWT. [UserService](../../src/main/java/com/ssau/chat/service/UserService.java) · [AuthService](../../src/main/java/com/ssau/chat/service/AuthService.java) · [PasswordEncoder](../../src/main/java/com/ssau/chat/security/EncoderConfig.java) |
+| HTTP и сессия браузера | Angular хранит пару токенов в `localStorage`, перехватчик добавляет access token к HTTP-запросу. Выход очищает локальные токены. Серверный endpoint обновления — `POST /api/auth/refresh_token`. Существующий перехватчик Angular передаёт ошибку вызывающему коду. [AuthService клиента](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [Перехватчик](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/AuthInterceptor.ts) · [Эндпоинты](../../src/main/java/com/ssau/chat/controller/AuthController.java) |
+| WebSocket | HTTP-handshake `/ws/**` открыт в конфигурации Spring Security. STOMP CONNECT передаёт Bearer JWT, перехватчик устанавливает principal. Членство при отправке проверяет сервис сообщений. [HTTP-политика](../../src/main/java/com/ssau/chat/security/SecurityConfig.java) · [STOMP CONNECT](../../src/main/java/com/ssau/chat/security/WsSecurityInterceptor.java) |
+| Профиль и администрирование | Пользователь может обновить профиль и удалить свой аккаунт. Удаление чужой учётной записи, список всех чатов и генерация демонстрационных данных помечены ролью ADMIN. [Пользователи](../../src/main/java/com/ssau/chat/controller/UserController.java) · [Чаты](../../src/main/java/com/ssau/chat/controller/ChatController.java) · [Генератор](../../src/main/java/com/ssau/chat/controller/MockController.java) |
+
+**Что учитывать при изменении доступа.** Текущий генератор выставляет обоим JWT одинаковый тип, сроки рассчитывает в секундах. Правила владельца и членства различаются по операциям. Для изменения чата, правки и удаления сообщения запланирована единая проверка владельца, членства и соответствия сообщения чату. [JWT](../../src/main/java/com/ssau/chat/security/service/JwtService.java) · [ChatService](../../src/main/java/com/ssau/chat/service/ChatService.java) · [MessageService](../../src/main/java/com/ssau/chat/service/MessageService.java)
+
+## План
+
+Стартуем с пустой БД. Keycloak отвечает за регистрацию, вход, смену логина, почты и пароля, выдачу токенов и управление сессиями. Angular использует OpenID Connect Authorization Code с PKCE. Браузер открывает `auth.example` через общий публичный балансировщик и Ingress. Ingress маршрутизирует OIDC-запросы в Keycloak, затем Keycloak возвращает браузер на зарегистрированный redirect URI приложения. Обмен кода на токены идёт через тот же auth-домен. [Схема входа](../operations/environments.md#отказоустойчивый-production) У пользователя есть Account Console, у администратора — Admin Console. MFA остаётся отдельной возможностью.
+
+При первом входе Chat создаёт внутренний `user_id` и связывает его с уникальной парой `(iss, sub)`. Смена логина сохраняет связь с чатами. При удалении аккаунта согласуем состояние в Keycloak и Chat. Chat Service и Delivery Service проверяют издателя, аудиторию, срок действия и подпись JWT локально по кешированному JWKS. Ключи обновляются с учётом ротации. Для открытого WebSocket отдельно учитываем истечение и отзыв сессии. Права на чат, автора сообщения и будущую организацию хранит и проверяет Chat. После перехода клиентов выводим собственную выдачу токенов.
