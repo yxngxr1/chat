@@ -39,9 +39,8 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Только API или интерфейс
 
-- **Бэкенд.** Из корня `chat-service` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh mvnw spring-boot:run`. Для текущей Gradle-сборки доступна `sh gradlew bootRun`. В Git оба скрипта хранятся с режимом 100644.
+- **Бэкенд.** Из корня `chat-service` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
 - **Angular.** Из корня `chat-web` с совместимым Node.js и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/package.json) · [Адрес API](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/environment.ts)
-- **Один JAR со статикой Angular.** Исторический вариант сборки описан в [поставке](delivery.md#сборка-с-интерфейсом-в-одном-jar).
 
 ## План
 
