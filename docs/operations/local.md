@@ -42,6 +42,10 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 - **Бэкенд.** Из корня `chat-service` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
 - **Angular.** Из корня `chat-web` с совместимым Node.js и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/package.json) · [Адрес API](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/environment.ts)
 
+### Демоданные
+
+Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../.env.example)
+
 ## План
 
 k3d станет локальным способом запустить k3s в Docker с тем же Helm-чартом, который будет использоваться на удалённых стендах. [Размещение окружений](environments.md)

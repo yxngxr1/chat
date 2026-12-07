@@ -41,7 +41,7 @@ public class MessageController {
             @PathVariable Long chatId,
             @Valid @RequestBody MessageCreateRequest messageCreateRequest,
             @AuthenticationPrincipal UserEntity userDetails) {
-        return messageService.sendMessage(chatId, messageCreateRequest, userDetails);
+        return messageService.sendMessage(chatId, messageCreateRequest.getContent(), userDetails);
     }
 
     @Operation(summary = "Обновление сообщения", description = "Обновляет сообщение в чате")

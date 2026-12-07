@@ -40,7 +40,6 @@ public class ChatController {
     public ChatDTO createChat(
             @RequestBody @Valid ChatCreateRequest chatCreateRequest,
             @AuthenticationPrincipal UserDetails userDetails) {
-        log.debug(chatCreateRequest.toString());
         return chatService.createChatWithUsers(chatCreateRequest, userDetails);
     }
 
@@ -49,7 +48,7 @@ public class ChatController {
     public ChatDTO updateChat(
             @PathVariable Long chatId,
             @RequestBody @Valid ChatUpdateRequest chatUpdateRequest,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            @AuthenticationPrincipal UserEntity userDetails) {
         log.debug("Updating chat with id: {}", chatId);
         return chatService.updateChat(chatId, chatUpdateRequest, userDetails);
     }

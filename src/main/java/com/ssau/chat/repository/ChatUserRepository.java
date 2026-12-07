@@ -4,8 +4,10 @@ import com.ssau.chat.entity.ChatEntity;
 import com.ssau.chat.entity.ChatUserEntity;
 import com.ssau.chat.entity.ChatUserId;
 import com.ssau.chat.entity.UserEntity;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,6 +41,8 @@ public interface ChatUserRepository extends JpaRepository<ChatUserEntity, ChatUs
             "WHERE cu.user_id = :userId", nativeQuery = true)
     List<ChatEntity> findAllChatsByUserId(@Param("userId") Long userId);
 
+    @Transactional
+    @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<ChatUserEntity> findByChatIdAndUserId(Long chatId, Long userId);
 
     @Transactional

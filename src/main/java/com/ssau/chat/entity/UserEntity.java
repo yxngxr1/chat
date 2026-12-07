@@ -14,11 +14,13 @@ import java.util.List;
 @Entity
 @Table(name = "app_user") // Название таблицы в БД
 @Data
+@ToString(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class UserEntity implements UserDetails {
 
+    @ToString.Include
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
