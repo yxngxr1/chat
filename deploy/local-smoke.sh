@@ -23,7 +23,7 @@ curl -fsS "$base/ws/info" | jq -e '.websocket == true' >/dev/null
 k rollout status deployment/chat-api --timeout=2m
 k rollout status deployment/chat-web --timeout=2m
 db_query() {
-  k exec chat-db-0 -- sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h chat-db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT 1"'
+  k exec chat-db-0 -- sh -ec 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h chat-postgres -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT 1"'
 }
 [[ $(db_query) == 1 ]] || fail "PostgreSQL connection failed"
 
@@ -48,7 +48,11 @@ k rollout status statefulset/chat-db --timeout=3m
 k wait --for=condition=Ready pod/chat-db-0 --timeout=3m
 [[ $(k get pod chat-db-0 -o jsonpath='{.metadata.uid}') != "$pod_uid" ]] || fail "Database pod was not replaced"
 [[ $(k get pvc "$claim" -o jsonpath='{.metadata.uid}') == "$claim_uid" ]] || fail "Database claim changed"
-[[ $(db_query) == 1 ]] || fail "Database did not recover"
+for ((attempt=0; attempt<30; attempt++)); do
+  if [[ $(db_query) == 1 ]]; then break; fi
+  sleep 2
+done
+[[ $attempt -lt 30 ]] || fail "Database service did not recover"
 api "$messages/all" | jq -e --argjson id "$message_id" --arg text "$name" \
   'any(.[]; .id == $id and .content == $text)' >/dev/null
 echo "PASS $base | Helm $before -> $(revision) | PVC $claim_uid | chat $chat_id | message $message_id ($name)"

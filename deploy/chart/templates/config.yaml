@@ -3,7 +3,7 @@ kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-config
 data:
-  DB_SERVER: {{ printf "%s-db" .Release.Name | quote }}
+  DB_SERVER: {{ printf "%s-postgres" .Release.Name | quote }}
   POSTGRES_DB: {{ .Values.postgres.database | quote }}
   POSTGRES_USER: {{ .Values.postgres.user | quote }}
   JWT_ACCESS_TOKEN_EXPIRATION: "3600"
