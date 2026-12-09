@@ -2,7 +2,7 @@
 
 ## Сейчас
 
-Сборочный репозиторий описывает три сервиса на одном Docker-хосте. В нём нет манифестов Kubernetes, Helm-чартов и конфигурации удалённых окружений. [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [Локальный запуск](local.md)
+В сборочном репозитории Compose запускает Chat, Angular и PostgreSQL на одном Docker-хосте. В ветке OPS-01 те же компоненты разворачиваются в одноузловом k3d с Helm, Traefik и локальным томом PostgreSQL. Публичный вход привязан к loopback-порту 8081. Удалённые окружения описаны ниже как целевое размещение. [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [Локальный запуск](local.md) · [OPS-01](../backlog/operations/OPS-01.md)
 
 ## Целевое размещение
 
