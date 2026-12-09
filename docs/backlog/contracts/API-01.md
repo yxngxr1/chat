@@ -8,7 +8,7 @@
 
 ## Что делаем
 
-В chat-web хранить снимок OpenAPI, в vtelegramme/contracts — AsyncAPI и общие примеры. Источник HTTP после реализации — Springdoc. Новые поля и endpoints пометить как целевые до реализации.
+Снимок OpenAPI хранить в `frontend/openapi.yaml`, AsyncAPI и общие примеры — в `contracts/` монорепозитория. Источник HTTP после реализации — Springdoc. Новые поля и endpoints пометить как целевые до реализации.
 
 **Точки входа.** [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
 
@@ -18,7 +18,7 @@
 
 ## Зависимости
 
-Нет зависимостей от других тикетов.
+Контракты можно проектировать параллельно с [BUILD-02](../build/BUILD-02.md). Итоговые файлы включить в новое дерево.
 
 ## Работы и артефакты
 

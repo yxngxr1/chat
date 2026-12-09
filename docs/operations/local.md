@@ -11,15 +11,9 @@ git submodule status
 cp .env.example .env
 ```
 
-Для ранее созданного клона достаточно `git submodule update --init --recursive`. Файл `.env` в корне сборочного репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. `JwtService` умножает время жизни на 1000 при расчёте даты в миллисекундах, поэтому в переменных `JWT_*_EXPIRATION` нужны секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/.env.example) · [Конфигурация Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [Расчёт срока JWT](../../src/main/java/com/ssau/chat/security/service/JwtService.java)
+Для ранее созданного клона достаточно `git submodule update --init --recursive`. Файл `.env` в корне сборочного репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. `JwtService` умножает время жизни на 1000 при расчёте даты в миллисекундах, поэтому в переменных `JWT_*_EXPIRATION` нужны секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](https://github.com/yxngxr1/vtelegramme/blob/9cc31dfe89bd2147bfc7c2f8ad8e8249a518bd7e/.env.example) · [Конфигурация Compose](https://github.com/yxngxr1/vtelegramme/blob/9cc31dfe89bd2147bfc7c2f8ad8e8249a518bd7e/docker-compose.yaml) · [Расчёт срока JWT](../../src/main/java/com/ssau/chat/security/service/JwtService.java)
 
-**Версия PostgreSQL.** Сейчас образ указан как `postgres` без версии, а том смонтирован в `/var/lib/postgresql/data`. У официального образа с версии 18 изменились расположение данных и рекомендуемая точка монтирования. Для нового локального стенда с текущим Compose можно закрепить совместимый тег `postgres:17` через `docker-compose.override.yml`. Версия существующего тома определяет совместимую major-версию сервера. [Описание официального образа](https://hub.docker.com/_/postgres)
-
-```yaml
-services:
-  chat_db:
-    image: postgres:17
-```
+Для нового тома Compose использует PostgreSQL 17.9. Перед подключением существующего тома сверьте major-версию сервера и путь к данным.
 
 ```sh
 docker compose config --quiet
@@ -33,7 +27,7 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 |---|---|
 | Angular | `http://localhost:4200` показывает интерфейс входа. Приложение использует hash-маршруты и вызывает API по имени текущего хоста на порту 8080. |
 | Java API | `http://localhost:8080/swagger-ui/index.html` открывает Swagger UI, `/v3/api-docs` отдаёт JSON. |
-| PostgreSQL | Порт 5432 опубликован на хосте. `pg_isready` сообщает о приёме подключений. При старте Java проверяйте готовность базы отдельно от порядка запуска контейнеров. |
+| PostgreSQL | Порт 5432 опубликован на хосте. `pg_isready` сообщает о приёме подключений. Compose запускает Java после успешной проверки готовности PostgreSQL. |
 
 Для остановки используйте `docker compose down`. Именованный том `chat-data` сохраняет историю. Для диагностики старта сначала откройте `docker compose logs chat_db chat-service`. [Наблюдаемость](observability.md)
 
@@ -48,7 +42,7 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Весь проект · локальный k3d
 
-В сборочном репозитории `vtelegramme` команда `make local-up` собирает закреплённые версии Chat и Angular, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. Для OPS-01 используйте локальную ветку `codex/ops-01` с обеими ревизиями подмодулей. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
+В сборочном репозитории `vtelegramme` команда `make local-up` собирает закреплённые версии Chat и Angular, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. До приёмки [BUILD-02](../backlog/build/BUILD-02.md) запускайте стенд из `vtelegramme/main` с закреплёнными подмодулями. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
 
 Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня сборочного репозитория выполните:
 

@@ -8,7 +8,7 @@
 
 ## Что делаем
 
-В chat добавить отдельно запускаемый индексатор со своим checkpoint и шаблон индекса OpenSearch. В vtelegramme добавить воспроизводимую конфигурацию стенда.
+В chat добавить отдельно запускаемый индексатор со своим checkpoint и шаблон индекса OpenSearch. В `deploy/` монорепозитория добавить воспроизводимую конфигурацию стенда.
 
 **Точки входа.** [репозиторий истории](../../../src/main/java/com/ssau/chat/repository/MessageRepository.java) · [данные и поиск](../../architecture/data-search.md) · [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md)
 

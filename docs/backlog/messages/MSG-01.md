@@ -8,7 +8,7 @@
 
 ## Что делаем
 
-В существующем POST /api/messages/chat/{chatId} использовать clientMessageId как ключ повтора. В chat-web ввести адаптер отправки и устойчивое состояние ожидающей команды.
+В существующем POST /api/messages/chat/{chatId} использовать clientMessageId как ключ повтора. В `frontend/` ввести адаптер отправки и устойчивое состояние ожидающей команды.
 
 **Точки входа.** [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
 

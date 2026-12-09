@@ -10,6 +10,10 @@
 
 **Целевой стек.** Chat Service работает на JVM, API Gateway планируется на Spring Cloud Gateway, язык реализации Delivery Service — Go. На схемах имена компонентов обозначают их роль. [Целевая архитектура](architecture.md#целевая-схема)
 
+## План перехода
+
+После приёмки BUILD-02 точкой разработки и запуска станет `yxngxr1/chat`. Бэкенд переедет в `backend/`, Angular — в `frontend/`, Compose и Makefile — в корень рядом с `deploy/`. До приёмки полный стенд запускается из `vtelegramme/main`. [Карточка переезда](backlog/build/BUILD-02.md) · [Локальный запуск](operations/local.md)
+
 ## Как найти реализацию
 
 | Сценарий | Браузер | Сервер |
