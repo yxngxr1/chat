@@ -1,4 +1,10 @@
+declare global {
+  interface Window {
+    chatApiUrl: string;
+  }
+}
+
 export const environment = {
   production: false,
-  apiUrl: `${window.location.origin.replace(/:\d+$/, '')}:8080`
+  apiUrl: window.chatApiUrl
 };
