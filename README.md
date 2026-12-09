@@ -3,7 +3,7 @@
 Сборочный репозиторий фиксирует совместимые версии Spring-бэкенда (`chat-service`) и Angular (`chat-web-ui`). Начните с чистого клона:
 
 ```sh
-git clone --branch codex/ops-01 --recurse-submodules https://github.com/yxngxr1/vtelegramme.git
+git clone --branch main --recurse-submodules https://github.com/yxngxr1/vtelegramme.git
 cd vtelegramme
 ```
 
