@@ -12,3 +12,4 @@ postgres:
   storageClass: local-path
   storage: 1Gi
 existingSecret: chat-local-credentials
+localDemo: false

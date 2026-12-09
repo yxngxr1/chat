@@ -8,11 +8,9 @@ data:
   POSTGRES_USER: {{ .Values.postgres.user | quote }}
   JWT_ACCESS_TOKEN_EXPIRATION: "3600"
   JWT_REFRESH_TOKEN_EXPIRATION: "604800"
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ .Release.Name }}-web
-data:
-  runtime-config.js: |
-    window.chatApiUrl = {{ if .Values.web.apiOrigin }}{{ .Values.web.apiOrigin | toJson }}{{ else }}window.location.origin{{ end }};
+  {{- if .Values.localDemo }}
+  SPRING_PROFILES_ACTIVE: dev
+  CHAT_DEMO_USERNAME: admin
+  CHAT_DEMO_EMAIL: admin@example.test
+  CHAT_DEMO_PASSWORD: admin
+  {{- end }}

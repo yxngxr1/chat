@@ -1,31 +1,42 @@
-# Sourced by the local commands, from the repository root.
+# Shared by the Bash commands invoked from the repository root.
 set -euo pipefail
 
 cluster=vtelegramme
-context=k3d-vtelegramme
 namespace=vtelegramme-local
+context="k3d-$cluster"
 release=chat
-base=http://127.0.0.1:8081
+base_url=http://127.0.0.1:8081
 credentials=chat-local-credentials
 
-fail() { echo "$*" >&2; exit 1; }
+fail() {
+  echo "$*" >&2
+  exit 1
+}
 
-use_cluster() {
+use_local_cluster() {
+  # Keep the user's default kubectl context intact.
   umask 077
-  KUBECONFIG=$(mktemp)
-  export KUBECONFIG
-  trap 'rm -f "$KUBECONFIG"' EXIT
+  run_dir=$(mktemp -d)
+  trap 'rm -rf "$run_dir"' EXIT
+  export KUBECONFIG="$run_dir/kubeconfig"
   k3d kubeconfig get "$cluster" > "$KUBECONFIG"
 }
-k() { kubectl --context "$context" -n "$namespace" "$@"; }
-h() { helm "$@" --kube-context "$context" --namespace "$namespace"; }
+
+kube() {
+  kubectl --context "$context" --namespace "$namespace" "$@"
+}
+
+local_helm() {
+  helm "$@" --kube-context "$context" --namespace "$namespace"
+}
 
 wait_for_ingress() {
-  for ((attempt=0; attempt<90; attempt++)); do
-    if curl -fsS --max-time 3 "$base/v3/api-docs" 2>/dev/null | jq -e '.openapi' >/dev/null; then
-      return
+  local attempt
+  for ((attempt = 0; attempt < 90; attempt++)); do
+    if curl -fsS --max-time 3 "$base_url/v3/api-docs" 2>/dev/null | jq -e '.openapi' >/dev/null; then
+      return 0
     fi
     sleep 2
   done
-  fail "Ingress did not serve OpenAPI at $base"
+  fail "Ingress did not serve OpenAPI at $base_url"
 }
