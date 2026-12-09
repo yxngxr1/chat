@@ -8,7 +8,7 @@
 
 ## Что делаем
 
-В vtelegramme добавить profile monitoring: Alloy как DaemonSet, Prometheus, Loki, Tempo, Grafana и Alertmanager. В приложениях открыть внутренние endpoints метрик.
+В `deploy/` монорепозитория добавить profile monitoring: Alloy как DaemonSet, Prometheus, Loki, Tempo, Grafana и Alertmanager. В приложениях открыть внутренние endpoints метрик.
 
 **Точки входа.** [сигналы и дашборды](../../operations/observability.md) · [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md)
 
