@@ -3,7 +3,9 @@ use_cluster
 wait_for_ingress
 
 # Check the public route and the runtime configuration referenced by the page.
-page=$(curl -fsS "$base/")
+response=$(curl -fsS -w '\n%{http_code}' "$base/")
+[[ "${response##*$'\n'}" == 200 ]] || fail "UI did not return HTTP 200"
+page=${response%$'\n'*}
 [[ "$page" == *"<app-root>"* ]] || fail "Angular root missing at $base/"
 script=$(python3 -c '
 from html.parser import HTMLParser

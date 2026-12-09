@@ -14,6 +14,15 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
     spec:
+      initContainers:
+        - name: wait-for-db
+          image: {{ .Values.postgres.image | quote }}
+          command: [sh, -ec]
+          args:
+            - 'until pg_isready -h "$DB_SERVER" -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done'
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
       containers:
         - name: chat
           image: {{ .Values.chat.image | quote }}
