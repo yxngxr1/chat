@@ -1,0 +1,5 @@
+apiVersion: v2
+name: vtelegramme
+description: Local Chat, Angular and PostgreSQL stack
+version: 0.1.0
+type: application
