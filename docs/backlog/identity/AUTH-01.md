@@ -10,7 +10,7 @@
 
 В Helm добавить Keycloak, отдельную БД и декларативный realm для проекта. У Angular публичный OIDC-клиент с Authorization Code и PKCE S256.
 
-**Точки входа.** [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md) · [текущий AuthService](../../../src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
+**Точки входа.** [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md) · [текущий AuthService](../../../backend/chat/src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
 
 ## Границы
 

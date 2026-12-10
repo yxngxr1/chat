@@ -10,7 +10,7 @@
 
 В chat свести проверки членства, владельца и принадлежности сообщения чату в общий сервис политики, использовать из HTTP и STOMP. В chat-web убрать вывод истории и токенов.
 
-**Точки входа.** [ChatService](../../../src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../src/main/java/com/ssau/chat/security/SecurityConfig.java)
+**Точки входа.** [ChatService](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../backend/chat/src/main/java/com/ssau/chat/security/SecurityConfig.java)
 
 ## Границы
 
@@ -52,7 +52,7 @@
 
 ### Результат
 
-Шаги 1–5 реализованы. На сервере права проверяет [ChatAccessPolicy](../../../src/main/java/com/ssau/chat/service/ChatAccessPolicy.java). Обновление названия и описания проверяется раздельно в [ChatService](../../../src/main/java/com/ssau/chat/service/ChatService.java). Изменения Angular проверены поверх `chat-web@e101b63`. [PR chat-web #1](https://github.com/yxngxr1/chat-web/pull/1). Сборка клиента — `npm ci`, затем `npm run build -- --configuration development`.
+Шаги 1–5 реализованы. На сервере права проверяет [ChatAccessPolicy](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatAccessPolicy.java). Обновление названия и описания проверяется раздельно в [ChatService](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java). Изменения Angular проверены поверх `chat-web@e101b63`. [PR chat-web #1](https://github.com/yxngxr1/chat-web/pull/1). Сборка клиента — `npm ci`, затем `npm run build -- --configuration development`.
 
 ## Приёмка
 
@@ -60,5 +60,5 @@
 
 | № | Критерий приёмки | Как проверить | Подтверждение |
 |---|---|---|---|
-| 1 | Участник может выполнить разрешённое действие, посторонний, бывший участник и пользователь с чужим msgId не меняют защищённые данные. Переименование разрешено любому вошедшему пользователю. | JUnit с матрицей ролей и проверкой неизменности записи. | JDK 21, PostgreSQL 17, `sh gradlew clean test bootJar` — 30 тестов, 0 ошибок и пропусков. [Права чатов и сообщений](../../../src/test/java/com/ssau/chat/ChatAccessTests.java) · [STOMP](../../../src/test/java/com/ssau/chat/WsAccessTests.java). В двух сессиях Chrome первое сообщение получили оба участника. После исключения второе увидел только оставшийся. Сервер отклонил отправку исключённого, в истории ровно две записи. |
-| 2 | Обычный профиль запускается без демоданных, контрольные токен и текст отсутствуют в выводе сервера и браузера. | Запустить dev и обычный профили с синтетическими маркерами, проверить лог и console capture. | На пустых базах после старта пользователей 0 в обычном профиле и 1 в dev. После повторного dev-старта — 1. В OpenAPI 25 и 27 операций соответственно. Оба mock-маршрута вернули 404 в обычном профиле и 403 для USER в dev. В обоих профилях после входа, отправки, загрузки истории и отказа — 0 совпадений с выданными токенами и контрольным текстом в stdout/stderr и консоли Chrome. [Проверки dev-настроек](../../../src/test/java/com/ssau/chat/DemoProfileTests.java). |
+| 1 | Участник может выполнить разрешённое действие, посторонний, бывший участник и пользователь с чужим msgId не меняют защищённые данные. Переименование разрешено любому вошедшему пользователю. | JUnit с матрицей ролей и проверкой неизменности записи. | JDK 21, PostgreSQL 17, `sh gradlew clean test bootJar` — 30 тестов, 0 ошибок и пропусков. [Права чатов и сообщений](../../../backend/chat/src/test/java/com/ssau/chat/ChatAccessTests.java) · [STOMP](../../../backend/chat/src/test/java/com/ssau/chat/WsAccessTests.java). В двух сессиях Chrome первое сообщение получили оба участника. После исключения второе увидел только оставшийся. Сервер отклонил отправку исключённого, в истории ровно две записи. |
+| 2 | Обычный профиль запускается без демоданных, контрольные токен и текст отсутствуют в выводе сервера и браузера. | Запустить dev и обычный профили с синтетическими маркерами, проверить лог и console capture. | На пустых базах после старта пользователей 0 в обычном профиле и 1 в dev. После повторного dev-старта — 1. В OpenAPI 25 и 27 операций соответственно. Оба mock-маршрута вернули 404 в обычном профиле и 403 для USER в dev. В обоих профилях после входа, отправки, загрузки истории и отказа — 0 совпадений с выданными токенами и контрольным текстом в stdout/stderr и консоли Chrome. [Проверки dev-настроек](../../../backend/chat/src/test/java/com/ssau/chat/DemoProfileTests.java). |

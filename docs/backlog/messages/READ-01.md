@@ -10,7 +10,7 @@
 
 В chat добавить подтверждение получения устройством и монотонный указатель прочтения на пользователя и чат; через outbox уведомлять разрешённых участников об изменении.
 
-**Точки входа.** [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [сущности](../../../src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../src/main/resources/application.yaml) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
+**Точки входа.** [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [сущности](../../../backend/chat/src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../backend/chat/src/main/resources/application.yaml) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
 
 ## Границы
 

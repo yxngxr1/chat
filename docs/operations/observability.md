@@ -4,8 +4,8 @@
 
 | Симптом | Куда смотреть |
 |---|---|
-| API не стартует | `docker compose ps` и `docker compose logs chat-service chat_db`. В Spring для `com.ssau.chat` выставлен TRACE, корневой уровень — ERROR. Проверить подключение к PostgreSQL и наличие параметров подписи JWT. [Конфигурация](../../src/main/resources/application.yaml) |
-| HTTP работает, сообщение не появляется онлайн | Проверить браузерную консоль, соединение `/ws` и сообщения Spring о подключении, отключении и ошибке транспорта. Сообщение, созданное текущим REST-методом, сохраняется без WS-рассылки. [WS на сервере](../../src/main/java/com/ssau/chat/controller/WsConfig.java) · [Клиент](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [Путь сообщения](../architecture/messaging.md) |
+| API не стартует | `docker compose ps` и `docker compose logs chat-service chat_db`. В Spring для `com.ssau.chat` выставлен TRACE, корневой уровень — ERROR. Проверить подключение к PostgreSQL и наличие параметров подписи JWT. [Конфигурация](../../backend/chat/src/main/resources/application.yaml) |
+| HTTP работает, сообщение не появляется онлайн | Проверить браузерную консоль, соединение `/ws` и сообщения Spring о подключении, отключении и ошибке транспорта. Сообщение, созданное текущим REST-методом, сохраняется без WS-рассылки. [WS на сервере](../../backend/chat/src/main/java/com/ssau/chat/controller/WsConfig.java) · [Клиент](../../frontend/web/src/app/services/WebSocket.service.ts) · [Путь сообщения](../architecture/messaging.md) |
 | Проверить журналы после входа и отправки | Введите контрольную фразу в тестовом чате, откройте историю и проверьте вывод сервера и консоль браузера на фразу и выданные тестовые токены. Ожидается ноль совпадений. Для клиента применяются изменения SEC-01 поверх закреплённой версии Angular. [Проверка SEC-01](../backlog/security/SEC-01.md) |
 
 ## Схема мониторинга
@@ -44,4 +44,4 @@ flowchart TB
 
 **Доступность мониторинга.** Для local стек включается по необходимости. В двухузловом Q4 dev и test могут делить экземпляры с метками среды; данные prod отделяются настройками доступов и хранения. В целевом HA-профиле prod имеет собственный кластер. Для отказоустойчивого prod предлагаем две реплики Prometheus с отдельными томами и кластер Alertmanager на трёх узлах с дедупликацией оповещений. Потерю всего production-кластера обнаруживает проверка публичного HTTPS-входа из другого места со своим каналом уведомлений. Внешний получатель и сроки хранения телеметрии выбираются при развёртывании.
 
-[Состав текущего Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [Размещение окружений](environments.md#целевое-размещение)
+[Состав текущего Compose](../../docker-compose.yaml) · [Размещение окружений](environments.md#целевое-размещение)

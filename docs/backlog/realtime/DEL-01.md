@@ -10,7 +10,7 @@
 
 Создать самостоятельный Go-модуль delivery/ в chat со своим Dockerfile и Helm Deployment/Service в `deploy/`. Реализовать /ws/events и регистрацию локальных устройств.
 
-**Точки входа.** [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md) · [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md) · [текущий AuthService](../../../src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
+**Точки входа.** [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md) · [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [окружения](../../operations/environments.md) · [текущий AuthService](../../../backend/chat/src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
 
 ## Границы
 

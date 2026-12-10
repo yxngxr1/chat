@@ -4,14 +4,12 @@
 
 | Что собрать или проверить | Точка входа |
 |---|---|
-| Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. С отдельной тестовой PostgreSQL и параметрами из [.env.example](../../.env.example) выполнить `sh gradlew clean test bootJar`. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../build.gradle.kts) · [Тест](../../src/test/java/com/ssau/chat/ChatApplicationTests.java) |
-| Образ бэкенда | `docker build -t chat-service:local .` собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../Dockerfile) |
-| Angular | `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. В исходниках 13 файлов `*.spec.ts`, большинство проверяют создание компонента. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/package.json) · [Конфигурация](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/angular.json) · [Dockerfile](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/Dockerfile) |
-| Состав версии | Пара git-ссылок на компоненты в сборочном репозитории. В просмотренных ревизиях трёх проектов нет workflow для сборки и выката. [Версии](../repositories.md) |
+| Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. Из `backend/chat/` с отдельной тестовой PostgreSQL и параметрами из [.env.example](../../backend/chat/.env.example) выполнить `sh gradlew clean test bootJar`. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../backend/chat/build.gradle.kts) · [Тест](../../backend/chat/src/test/java/com/ssau/chat/ChatApplicationTests.java) |
+| Образ бэкенда | `docker build -t chat-service:local backend/chat` из корня собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../backend/chat/Dockerfile) |
+| Angular | Из `frontend/web/` выполнить `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. В исходниках 13 файлов `*.spec.ts`, большинство проверяют создание компонента. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](../../frontend/web/package.json) · [Конфигурация](../../frontend/web/angular.json) · [Dockerfile](../../frontend/web/Dockerfile) |
+| Состав версии | Оба Docker-контекста находятся в одном дереве. Локальный k3d маркирует оба образа полным SHA текущего коммита. [Версии](../repositories.md) |
 
 ## План
-
-После [BUILD-02](../backlog/build/BUILD-02.md) один PR в `chat` может менять сервис, клиент и конфигурацию стенда. Каждый компонент собирается в свой образ.
 
 Kotlin вводить постепенно. Для Spring Cloud Gateway достаточно отдельного приложения со starter и конфигурацией маршрутов.
 
