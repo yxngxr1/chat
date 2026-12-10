@@ -12,7 +12,7 @@
 
 ## План перехода
 
-После приёмки BUILD-02 точкой разработки и запуска станет `yxngxr1/chat`. Бэкенд переедет в `backend/`, Angular — в `frontend/`, Compose и Makefile — в корень рядом с `deploy/`. До приёмки полный стенд запускается из `vtelegramme/main`. [Карточка переезда](backlog/build/BUILD-02.md) · [Локальный запуск](operations/local.md)
+После приёмки BUILD-02 точкой разработки и запуска станет `yxngxr1/chat`. Chat переедет в `backend/chat/`, Angular — в `frontend/web/`, Compose и Makefile — в корень рядом с `deploy/`. До приёмки полный стенд запускается из `vtelegramme/main`. [Карточка переезда](backlog/build/BUILD-02.md) · [Локальный запуск](operations/local.md)
 
 ## Как найти реализацию
 
