@@ -14,11 +14,8 @@ check_tools() {
 
 build_image() {
   local dir=$1
-  local sha image changes
-  changes=$(git -C "$dir" status --porcelain) || return 1
-  [[ -z "$changes" ]] || fail "Commit or stash local changes in $dir before building"
-  sha=$(git -C "$dir" rev-parse HEAD) || return 1
-  image="vtelegramme/$dir:$sha"
+  local repository=$2
+  local image="$repository:$sha"
 
   # The caller captures the tag on stdout. Keep Docker's build log on stderr.
   docker build -t "$image" "$dir" >&2 || return 1
@@ -57,9 +54,11 @@ ensure_credentials() {
 }
 
 check_tools
-git submodule update --init --recursive
-chat_image=$(build_image chat-service)
-web_image=$(build_image chat-web-ui)
+changes=$(git status --porcelain)
+[[ -z "$changes" ]] || fail "Commit or stash local changes before building"
+sha=$(git rev-parse HEAD)
+chat_image=$(build_image backend/chat vtelegramme/chat-service)
+web_image=$(build_image frontend/web vtelegramme/chat-web-ui)
 
 start_cluster
 use_local_cluster
