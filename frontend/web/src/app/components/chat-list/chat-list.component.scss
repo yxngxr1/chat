@@ -1,0 +1,49 @@
+@use '@angular/material' as mat;
+
+
+mat-list-item {  
+  border-radius: 10px;
+  
+  &.active-chat {
+    background: var(--mat-sys-primary-container) !important; 
+    color: var(--mat-sys-on-primary-container) !important;
+  }
+  
+  &:hover {
+    background: var(--mat-sys-surface-container-low); 
+  }
+
+  @include mat.icon-overrides(
+    (
+      color: var(--mat-sys-primary),
+    )
+  );
+  
+}
+
+.left-part {
+  display: flex;
+  align-items: center;
+  gap: 8px; // расстояние между иконкой и названием
+  flex: 1; 
+}
+
+.chat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  width: 100%;
+}
+
+.unread-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mat-sys-primary); 
+  font-weight: bold;
+
+  span {
+    font-size: 0.9rem;
+  }
+}
