@@ -1,0 +1,3 @@
+localDemo: true
+chat:
+  replicas: 1

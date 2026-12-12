@@ -1,0 +1,140 @@
+@use '@angular/material' as mat;
+
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%; 
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+}
+
+.chat-header {
+  min-height: 2.5em;
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  border-bottom: 1px solid var(--mat-sys-outline);
+}
+
+.chat-title {
+  flex: 1;
+}
+
+.chat-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.messages-container {
+  flex: auto; 
+  background: var(--mat-sys-surface-container-low);
+  display: flex;
+  align-items: flex-start;
+  overflow-y: auto;
+  flex-direction: column-reverse; /* Инверсия направления */
+  scroll-behavior: smooth;
+}
+
+.load-more-btn {
+  align-self: center; /* центрирование в флексе */
+  margin: 8px 0;
+  padding: 10px 20px;
+}
+
+.messages {
+  width: 100% !important;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+}
+
+mat-list-item {
+  border-radius: 0.8em;
+  padding: 0px 8px !important;
+  height: fit-content !important;
+  width: fit-content !important; 
+  max-width: 80% !important;
+  margin: 0px 10px;
+  background: var(--mat-sys-surface-container-high);
+}
+
+mat-list-item.right-aligned {
+  align-self: flex-end; 
+}
+
+.message-content {
+  width: 100% !important;
+}
+
+.message-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: left;
+  gap: 10px;
+}
+
+.message-sender {
+  font-size: 14px;
+}
+
+.message-text {
+  text-wrap: wrap;
+  overflow-wrap: break-word;
+}
+
+.timestamp {
+  font-size: 12px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.message-input {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  flex-shrink: 0;
+}
+
+.input-field {
+  flex: 1;
+  max-width: 100%;
+}
+
+.mat-form-field {
+  width: 100%;
+}
+
+@keyframes errorFade {
+  0% { color: red; }    /* Исходный цвет */
+  50% { color: red; }
+  100% { color: black; }  /* Плавное исчезновение */
+}
+
+.error-hint {
+  animation: errorFade 0.1s ease-in-out;
+}
+
+.no-chat {
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+  margin-top: 20px;
+}
+
+.message-popup-menu {
+  background-color: var(--mat-sys-surface-container-high);
+  border-radius: 24px; /* Закругление углов */
+  padding: 4px 0px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.message-popup-menu button {
+  border-radius: 24px; /* Закругление углов */
+
+  background: none !important; /* Убирает фоновую подсветку */
+  color: inherit !important; /* Оставляет стандартный цвет */
+}
+
+.message-popup-menu button:hover,
+.message-popup-menu button:focus {
+  background: none !important; /* Убирает фон при наведении */
+  color: inherit !important; /* Сохраняет цвет */
+}

@@ -10,7 +10,7 @@
 
 Внести распространение контекста HTTP → outbox → издатель/индексатор → Delivery, дашборды приложения и PostgreSQL и правила оповещений в Git.
 
-**Точки входа.** [сигналы и дашборды](../../operations/observability.md) · [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md)
+**Точки входа.** [сигналы и дашборды](../../operations/observability.md) · [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md)
 
 ## Границы
 

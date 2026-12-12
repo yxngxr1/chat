@@ -10,7 +10,7 @@
 
 По результатам эксплуатационных метрик и нагрузочного покрытия сравнить реплики чтения, шардирование по chatId и переход на Kafka/распределённую БД для измеренной проблемы.
 
-**Точки входа.** [репозиторий истории](../../../src/main/java/com/ssau/chat/repository/MessageRepository.java) · [данные и поиск](../../architecture/data-search.md) · [схема размещения](../../operations/environments.md)
+**Точки входа.** [репозиторий истории](../../../backend/chat/src/main/java/com/ssau/chat/repository/MessageRepository.java) · [данные и поиск](../../architecture/data-search.md) · [схема размещения](../../operations/environments.md)
 
 ## Границы
 

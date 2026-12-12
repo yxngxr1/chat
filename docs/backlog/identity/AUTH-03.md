@@ -10,7 +10,7 @@
 
 В Angular заменить собственную форму выдачи токенов на OIDC PKCE, refresh/logout и ссылку на Account Console. Поддержать переход backend и механизм выхода из живых сессий.
 
-**Точки входа.** [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [текущий AuthService](../../../src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
+**Точки входа.** [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [текущий AuthService](../../../backend/chat/src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
 
 ## Границы
 

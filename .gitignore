@@ -44,3 +44,11 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### Local deployment ###
+*.env
+*.log
+.docker/
+docker-compose.override.yml
+.DS_Store
+Thumbs.db

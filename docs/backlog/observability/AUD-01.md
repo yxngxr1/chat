@@ -10,7 +10,7 @@
 
 В Chat вести ограниченный журнал изменения состава, ролей и удалений. Для действий в Keycloak включить admin events и связать источник с доменным журналом по субъекту/времени.
 
-**Точки входа.** [текущий AuthService](../../../src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md) · [ChatService](../../../src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../src/main/java/com/ssau/chat/security/SecurityConfig.java) · [сущности](../../../src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../src/main/resources/application.yaml)
+**Точки входа.** [текущий AuthService](../../../backend/chat/src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md) · [ChatService](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../backend/chat/src/main/java/com/ssau/chat/security/SecurityConfig.java) · [сущности](../../../backend/chat/src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../backend/chat/src/main/resources/application.yaml)
 
 ## Границы
 

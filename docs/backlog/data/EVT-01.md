@@ -10,7 +10,7 @@
 
 В chat объединить REST и старый STOMP в одну команду записи. На создание, правку и удаление писать упорядоченное изменение и долговечное событие outbox.
 
-**Точки входа.** [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [сущности](../../../src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../src/main/resources/application.yaml)
+**Точки входа.** [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [сущности](../../../backend/chat/src/main/java/com/ssau/chat/entity) · [конфигурация JPA](../../../backend/chat/src/main/resources/application.yaml)
 
 ## Границы
 

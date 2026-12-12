@@ -10,7 +10,7 @@
 
 Включить opt-in TOTP или согласованный фактор в Keycloak с enrolment и восстановлением доступа.
 
-**Точки входа.** [текущий AuthService](../../../src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
+**Точки входа.** [текущий AuthService](../../../backend/chat/src/main/java/com/ssau/chat/service/AuthService.java) · [вход Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/auth.service.ts) · [целевая идентификация](../../architecture/identity-access.md)
 
 ## Границы
 

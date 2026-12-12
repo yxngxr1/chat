@@ -2,7 +2,7 @@
 
 ## Сейчас
 
-Браузер загружает Angular из nginx. Сам браузер обращается к Java на порту 8080. Один процесс Spring обслуживает HTTP, соединения SockJS/STOMP и запись через JPA. Схема отражает конфигурацию сборочного репозитория. [Compose](https://github.com/yxngxr1/vtelegramme/blob/22f5064d54791badfe1c2208e11af0dfb1dbf619/docker-compose.yaml) · [Адрес API в Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/environment.ts) · [Spring](../src/main/java/com/ssau/chat/ChatApplication.java)
+Браузер загружает Angular из nginx. Сам браузер обращается к Java на порту 8080. Один процесс Spring обслуживает HTTP, соединения SockJS/STOMP и запись через JPA. Схема отражает конфигурацию из корневого Compose. [Compose](../docker-compose.yaml) · [Адрес API в Angular](../frontend/web/src/environment.ts) · [Spring](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java)
 
 ```mermaid
 flowchart LR
