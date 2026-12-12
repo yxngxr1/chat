@@ -5,6 +5,7 @@
 | Каталог | Ответственность и точки входа |
 |---|---|
 | `backend/chat/` | Spring. [Запуск](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java) · [Gradle](../backend/chat/build.gradle.kts) · [Конфигурация](../backend/chat/src/main/resources/application.yaml) |
+| `backend/contracts/` | Общие контракты API. [Снимок OpenAPI](../backend/contracts/openapi.json) |
 | `frontend/web/` | Angular. [Маршруты](../frontend/web/src/app/app.routes.ts) · [HTTP-перехватчики](../frontend/web/src/app/app.config.ts) · [Адрес API](../frontend/web/public/runtime-config.js) |
 | Корень и `deploy/` | [Compose](../docker-compose.yaml) · [Makefile](../Makefile) · [Helm](../deploy/chart) · [k3d](../deploy/k3d.yaml) |
 
@@ -26,4 +27,8 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 
 ## Контракт HTTP
 
-Springdoc формирует `/v3/api-docs` из контроллеров. Во фронтенде хранятся снимок `openapi.yaml` и сгенерированный клиент `src/app/api`. Снимок клиента содержит 27 операций. С SEC-01 сервер публикует 27 операций в профиле `dev` и 25 в обычном. Два дополнительных POST-маршрута в dev создают демонстрационные данные. Схемы полей и ответы требуют отдельной проверки. Команда генерации приведена в README клиента, версия генератора зафиксирована в `openapitools.json`. [Спецификация](../frontend/web/openapi.yaml) · [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
+**Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. Снимок `backend/contracts/openapi.json` обновляется вручную. Он содержит 27 операций, включая две для создания демонстрационных данных в профиле `dev`. В обычном профиле сервер публикует 25 операций.
+
+Angular использует клиент из `frontend/web/src/app/api/`. Для повторной генерации нужен общий снимок. [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
+
+**План.** В [API-01](backlog/contracts/API-01.md) предусмотрены экспорт OpenAPI из Springdoc и описание событий WebSocket в `backend/contracts/asyncapi.yaml`. В [CI-01](backlog/delivery/CI-01.md) проверяем актуальность и совместимость контрактов.

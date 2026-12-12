@@ -11,7 +11,8 @@
 | Место в `chat` | Что туда входит |
 |---|---|
 | `backend/chat/` | Spring, тесты, Gradle Wrapper, Dockerfile и настройки для отдельного запуска API |
-| `frontend/web/` | Angular из `chat-web` со своим Dockerfile, lock-файлом, снимком OpenAPI и клиентом |
+| `backend/contracts/` | Общий [снимок OpenAPI](../../../backend/contracts/openapi.json) |
+| `frontend/web/` | Angular из `chat-web` со своим Dockerfile, lock-файлом и сгенерированным HTTP-клиентом |
 | Корень и `deploy/` | Makefile, Compose, образец окружения, Helm, k3d и скрипты из `vtelegramme`. README, AGENTS.md, план и документация продукта остаются в корне и `docs/`. |
 
 ## Границы
@@ -60,13 +61,14 @@ chat/
 ├── Makefile               # local-up, local-smoke
 ├── PROJECT-PLAN.md
 ├── README.md
-├── backend/               # серверные сервисы
-│   └── chat/              # Spring, Gradle Wrapper, Dockerfile, свой .env.example
+├── backend/
+│   ├── chat/              # Spring, Gradle Wrapper, Dockerfile, свой .env.example
+│   └── contracts/         # openapi.json после отделения снимка от Angular
 ├── deploy/                # Helm, k3d, values и скрипты
 ├── docker-compose.yaml
 ├── docs/                  # документация, бэклог и квартальные планы
 └── frontend/              # клиентские приложения
-    └── web/               # всё дерево chat-web, включая скрытые файлы
+    └── web/               # Angular, Dockerfile, npm и сгенерированный HTTP-клиент
 ```
 
 1. **Зафиксировать входные версии и данные для проверки (№ 1, 4).** Перед переносом повторить сверку трёх удалённых `main`, обеих ссылок в `vtelegramme`, локальных изменений и разницы между деревьями. Записать полные SHA в карточку. Если изменился состав исходников, разрешить расхождение до импорта. Сохранить checkout прежней сборки с обоими подмодулями для отката. На старой версии k3d и отдельно в Compose войти под доступной учётной записью, создать сообщение и записать ID чата, ID и текст сообщения. Для k3d снять UID PVC и Secret, для Compose — фактический проект, имя тома из монтирования БД, версию PostgreSQL и каталог данных. Использовать прежнее локальное окружение и тот же образ БД. Если к прежнему Compose нет доступа, воспроизвести переход на отдельном проекте со старой сборки и явно отметить в подтверждении предел такой проверки.
@@ -114,6 +116,7 @@ chat/
 |---|---|
 | Перенос Spring | `0ac250d663bcc19d92779d3cde4d7de4b1c6c1bb`. Отдельный diff показал 71 `R100`. |
 | Перенос Angular | `b8f475b76f20d2cfb70d38f911638e6b4ba54c52`. Отдельный diff показал 125 `R100`. `git diff --exit-code 51e17ec^{tree} b8f475b:frontend/web` прошёл. |
+| Снимок OpenAPI после импорта | `git mv` из `frontend/web/openapi.yaml` в `backend/contracts/openapi.json` дал `R100`. OpenAPI Generator 7.12.0 подтвердил валидность снимка. Повторная генерация из нового пути воспроизвела клиент, сборка Angular на Node 22 прошла. |
 | Импорт стенда | `cf5475ddb3534208f16755efac9fc3b9b423f11d`. `git diff --exit-code 9cc31df cf5475d -- Makefile docker-compose.yaml .env.example deploy/` прошёл. |
 | Правки для ревью | `git diff cf5475d..HEAD`. Проверка пробелов для этого диапазона прошла. В полном diff относительно прежнего `chat/main` Git показывает унаследованные пробелы в импортированных файлах Angular. |
 
