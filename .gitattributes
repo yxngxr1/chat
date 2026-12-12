@@ -1,3 +1,6 @@
 /backend/chat/gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+
+/frontend/web/package-lock.json linguist-generated=true
+/frontend/web/src/app/api/** linguist-generated=true
