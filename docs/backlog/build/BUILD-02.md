@@ -113,7 +113,7 @@ chat/
 | Артефакт | Коммит и проверка |
 |---|---|
 | Перенос Spring | `0ac250d663bcc19d92779d3cde4d7de4b1c6c1bb`. Отдельный diff показал 71 `R100`. |
-| Перенос Angular | `b8f475b76f20d2cfb70d38f911638e6b4ba54c52`. Отдельный diff показал 125 `R100`. `git diff --exit-code 51e17ec^{tree} HEAD:frontend/web` прошёл. |
+| Перенос Angular | `b8f475b76f20d2cfb70d38f911638e6b4ba54c52`. Отдельный diff показал 125 `R100`. `git diff --exit-code 51e17ec^{tree} b8f475b:frontend/web` прошёл. |
 | Импорт стенда | `cf5475ddb3534208f16755efac9fc3b9b423f11d`. `git diff --exit-code 9cc31df cf5475d -- Makefile docker-compose.yaml .env.example deploy/` прошёл. |
 | Правки для ревью | `git diff cf5475d..HEAD`. Проверка пробелов для этого диапазона прошла. В полном diff относительно прежнего `chat/main` Git показывает унаследованные пробелы в импортированных файлах Angular. |
 
