@@ -18,8 +18,8 @@ export interface ChatUpdateRequest {
      */
     name?: string;
     /**
-     * Новое описание чата
+     * Без поля описание сохраняется, null очищает описание
      */
-    description?: string;
+    description?: string | null;
 }
 

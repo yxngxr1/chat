@@ -1,0 +1,118 @@
+asyncapi: 3.1.0
+info:
+  title: Chat Delivery — события WebSocket
+  version: 1.0.0
+  description: |
+    Проект протокола с точки зрения Delivery. После TLS клиент первым отправляет auth.
+    Токен не передаётся в URL. До ready события не доставляются. Сервер шлёт ready
+    после подписки на канал пользователя. Истечение токена и ошибки авторизации
+    завершают сеанс. При reconnect нужна новая авторизация и догрузка через HTTP.
+defaultContentType: application/json
+servers:
+  example:
+    host: chat.example.test
+    protocol: wss
+channels:
+  events:
+    address: /ws/events
+    messages:
+      auth:
+        payload: { $ref: '#/components/schemas/Auth' }
+      ready:
+        payload: { $ref: '#/components/schemas/Ready' }
+      messageChanged:
+        payload: { $ref: '#/components/schemas/MessageChanged' }
+      delivered:
+        payload: { $ref: '#/components/schemas/Delivered' }
+      read:
+        payload: { $ref: '#/components/schemas/Read' }
+      resyncRequired:
+        payload: { $ref: '#/components/schemas/ResyncRequired' }
+      error:
+        payload: { $ref: '#/components/schemas/Error' }
+operations:
+  authenticate:
+    action: receive
+    channel: { $ref: '#/channels/events' }
+    messages:
+      - $ref: '#/channels/events/messages/auth'
+  notify:
+    action: send
+    channel: { $ref: '#/channels/events' }
+    messages:
+      - $ref: '#/channels/events/messages/ready'
+      - $ref: '#/channels/events/messages/messageChanged'
+      - $ref: '#/channels/events/messages/delivered'
+      - $ref: '#/channels/events/messages/read'
+      - $ref: '#/channels/events/messages/resyncRequired'
+      - $ref: '#/channels/events/messages/error'
+components:
+  schemas:
+    Protocol: { type: integer, enum: [1] }
+    Id: { type: integer, minimum: 1 }
+    EventId: { type: string, format: uuid }
+    Auth:
+      type: object
+      required: [type, protocol, token]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [auth] }
+        protocol: { $ref: '#/components/schemas/Protocol' }
+        token: { type: string, minLength: 1 }
+    Ready:
+      type: object
+      required: [type, protocol]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [ready] }
+        protocol: { $ref: '#/components/schemas/Protocol' }
+    MessageChanged:
+      description: |
+        По eventId распознать повтор уведомления. Запросить изменения по сохранённому
+        курсору HTTP. Позиция уведомления не служит подтверждением применения данных.
+      type: object
+      required: [type, eventId, chatId, messageId, position, version]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [message.created, message.updated, message.deleted] }
+        eventId: { $ref: '#/components/schemas/EventId' }
+        chatId: { $ref: '#/components/schemas/Id' }
+        messageId: { $ref: '#/components/schemas/Id' }
+        position: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+    Delivered:
+      description: Устройство подтвердило получение. Обновить состояние через GET receipts.
+      type: object
+      required: [type, eventId, chatId, messageId]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [delivered] }
+        eventId: { $ref: '#/components/schemas/EventId' }
+        chatId: { $ref: '#/components/schemas/Id' }
+        messageId: { $ref: '#/components/schemas/Id' }
+    Read:
+      description: Позиция просмотра продвинулась. Обновить состояние через GET receipts.
+      type: object
+      required: [type, eventId, chatId, readPosition]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [read] }
+        eventId: { $ref: '#/components/schemas/EventId' }
+        chatId: { $ref: '#/components/schemas/Id' }
+        readPosition: { $ref: '#/components/schemas/Id' }
+    ResyncRequired:
+      description: После восстановления Redis догрузить изменения и подтверждения доступных чатов.
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [resync_required] }
+    Error:
+      type: object
+      required: [type, code]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [error] }
+        code:
+          type: string
+          enum: [unsupported_version, unauthorized, auth_timeout, token_expired]

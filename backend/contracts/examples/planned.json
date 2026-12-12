@@ -1,0 +1,28 @@
+{
+  "sendMessage": [
+    {"params":{"chatId":7},"body":{"content":"Привет","clientMessageId":"00000000-0000-4000-8000-000000000021"},"responses":{"200":{"clientMessageId":"00000000-0000-4000-8000-000000000021","chatId":7,"messageId":42,"version":1},"400":null,"401":null,"403":null,"409":{"code":"client_message_id_conflict"}}},
+    {"params":{"chatId":7},"body":{"content":"Привет","clientMessageId":"00000000-0000-4000-8000-000000000021"},"responses":{"200":{"clientMessageId":"00000000-0000-4000-8000-000000000021","chatId":7,"messageId":42,"version":1}}},
+    {"params":{"chatId":7},"body":{"content":"Привет"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}}}
+  ],
+  "history": [
+    {"params":{"chatId":7},"responses":{"200":{"items":[],"nextBefore":null,"changesCursor":"start"},"400":null,"401":null,"403":null}},
+    {"params":{"chatId":7,"limit":1},"responses":{"200":{"items":[{"id":43,"chatId":7,"senderId":1,"content":"Второе","sentAt":"2026-12-13T10:03:30","updateAt":null,"version":1,"createdPosition":122}],"nextBefore":"before-43","changesCursor":"two"}}},
+    {"params":{"chatId":7,"before":"before-43"},"responses":{"200":{"items":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null,"version":1,"createdPosition":121}],"nextBefore":null,"changesCursor":"two"}}},
+    {"params":{"chatId":7},"responses":{"200":{"items":[{"id":43,"chatId":7,"senderId":1,"content":"Второе","sentAt":"2026-12-13T10:03:30","updateAt":null,"version":1,"createdPosition":122}],"nextBefore":null,"changesCursor":"four"}}}
+  ],
+  "changes": [
+    {"params":{"chatId":7,"after":"start","limit":2},"responses":{"200":{"items":[{"type":"message.created","eventId":"00000000-0000-4000-8000-000000000121","chatId":7,"messageId":42,"position":121,"version":1,"message":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null,"version":1,"createdPosition":121}},{"type":"message.created","eventId":"00000000-0000-4000-8000-000000000122","chatId":7,"messageId":43,"position":122,"version":1,"message":{"id":43,"chatId":7,"senderId":1,"content":"Второе","sentAt":"2026-12-13T10:03:30","updateAt":null,"version":1,"createdPosition":122}}],"nextCursor":"two","hasMore":true},"400":null,"401":null,"403":null,"410":{"code":"resync_required"}}},
+    {"params":{"chatId":7,"after":"two"},"responses":{"200":{"items":[{"type":"message.updated","eventId":"00000000-0000-4000-8000-000000000123","chatId":7,"messageId":42,"position":123,"version":2,"message":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00","version":2,"createdPosition":121}}],"nextCursor":"three","hasMore":true}}},
+    {"params":{"chatId":7,"after":"three"},"responses":{"200":{"items":[{"type":"message.deleted","eventId":"00000000-0000-4000-8000-000000000124","chatId":7,"messageId":42,"position":124,"version":3}],"nextCursor":"four","hasMore":false}}},
+    {"params":{"chatId":7,"after":"four"},"responses":{"200":{"items":[],"nextCursor":"four","hasMore":false}}}
+  ],
+  "delivered": [
+    {"params":{"chatId":7},"body":{"deviceId":"00000000-0000-4000-8000-000000000011","messageId":42},"responses":{"204":null,"400":null,"401":null,"403":null,"404":null}}
+  ],
+  "markRead": [
+    {"params":{"chatId":7},"body":{"messageId":42},"responses":{"204":null,"400":null,"401":null,"403":null,"404":null}}
+  ],
+  "receipts": [
+    {"params":{"chatId":7},"responses":{"200":{"readPosition":121,"unreadCount":1,"participants":[{"userId":1,"readPosition":121,"deliveredMessageIds":[42]}]},"401":null,"403":null}}
+  ]
+}

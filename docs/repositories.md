@@ -5,7 +5,7 @@
 | Каталог | Ответственность и точки входа |
 |---|---|
 | `backend/chat/` | Spring. [Запуск](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java) · [Gradle](../backend/chat/build.gradle.kts) · [Конфигурация](../backend/chat/src/main/resources/application.yaml) |
-| `backend/contracts/` | Общие контракты API. [Снимок OpenAPI](../backend/contracts/openapi.json) |
+| `backend/contracts/` | [Снимок OpenAPI](../backend/contracts/openapi.json) · [Проект HTTP](../backend/contracts/planned/openapi.yaml) · [Проект WebSocket](../backend/contracts/asyncapi.yaml) · [Примеры](../backend/contracts/examples) |
 | `frontend/web/` | Angular. [Маршруты](../frontend/web/src/app/app.routes.ts) · [HTTP-перехватчики](../frontend/web/src/app/app.config.ts) · [Адрес API](../frontend/web/public/runtime-config.js) |
 | Корень и `deploy/` | [Compose](../docker-compose.yaml) · [Makefile](../Makefile) · [Helm](../deploy/chart) · [k3d](../deploy/k3d.yaml) |
 
@@ -23,12 +23,12 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 | Список чатов, создание, участники | [Список](../frontend/web/src/app/components/chat-list/chat-list.component.ts), [создание](../frontend/web/src/app/components/create-chat-dialog/create-chat-dialog.component.ts), [добавление участников](../frontend/web/src/app/components/add-users-dialog/add-users-dialog.component.ts) | [ChatController](../backend/chat/src/main/java/com/ssau/chat/controller/ChatController.java), [ChatService](../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) |
 | Отправка, история, изменение сообщения | [Диалог](../frontend/web/src/app/components/chat-dialog/chat-dialog.component.ts), [клиент STOMP](../frontend/web/src/app/services/WebSocket.service.ts) | [REST](../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java), [STOMP](../backend/chat/src/main/java/com/ssau/chat/controller/WsController.java) |
 | DTO и ошибки | [Сгенерированные модели](../frontend/web/src/app/api/model), [обработка ошибок Angular](../frontend/web/src/app/services/global-error-handler.service.ts) | [DTO](../backend/chat/src/main/java/com/ssau/chat/dto), [мапперы](../backend/chat/src/main/java/com/ssau/chat/mapper), [REST и WS ошибки](../backend/chat/src/main/java/com/ssau/chat/exceptions) |
-| Данные для разработки | Административные методы в HTTP-клиенте | [MockController](../backend/chat/src/main/java/com/ssau/chat/controller/MockController.java), [генератор данных](../backend/chat/src/main/java/com/ssau/chat/service/test/TestDataGeneratorService.java) |
+| Данные для разработки | Методы генератора доступны в Swagger UI с профилем `dev` | [MockController](../backend/chat/src/main/java/com/ssau/chat/controller/MockController.java), [генератор данных](../backend/chat/src/main/java/com/ssau/chat/service/test/TestDataGeneratorService.java) |
 
 ## Контракт HTTP
 
-**Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. Снимок `backend/contracts/openapi.json` обновляется вручную. Он содержит 27 операций, включая две для создания демонстрационных данных в профиле `dev`. В обычном профиле сервер публикует 25 операций.
+**Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. В снимок и Angular-клиент попадают 25 операций обычного профиля. Два метода генерации демоданных доступны только в `dev`. Команда `make contracts-update` из корня обновляет оба артефакта. [Экспорт из Spring](../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) · [Генерация и проверка](operations/delivery.md#проверка-контрактов)
 
 Angular использует клиент из `frontend/web/src/app/api/`. Для повторной генерации нужен общий снимок. [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
 
-**План.** В [API-01](backlog/contracts/API-01.md) предусмотрены экспорт OpenAPI из Springdoc и описание событий WebSocket в `backend/contracts/asyncapi.yaml`. В [CI-01](backlog/delivery/CI-01.md) проверяем актуальность и совместимость контрактов.
+**План.** [HTTP-команды и догрузка](../backend/contracts/planned/openapi.yaml) и [кадры WSS](../backend/contracts/asyncapi.yaml) описывают будущие операции. Они проверяются на примерах отдельно от генерации действующего клиента. Подключение проверки к PR и сравнение с `main` входят в [CI-01](backlog/delivery/CI-01.md).

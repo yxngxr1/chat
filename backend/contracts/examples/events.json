@@ -1,0 +1,29 @@
+{
+  "auth": [
+    {"type":"auth","protocol":1,"token":"example-token"}
+  ],
+  "ready": [
+    {"type":"ready","protocol":1}
+  ],
+  "messageChanged": [
+    {"type":"message.created","eventId":"00000000-0000-4000-8000-000000000121","chatId":7,"messageId":42,"position":121,"version":1},
+    {"type":"message.created","eventId":"00000000-0000-4000-8000-000000000122","chatId":7,"messageId":43,"position":122,"version":1},
+    {"type":"message.updated","eventId":"00000000-0000-4000-8000-000000000123","chatId":7,"messageId":42,"position":123,"version":2},
+    {"type":"message.deleted","eventId":"00000000-0000-4000-8000-000000000124","chatId":7,"messageId":42,"position":124,"version":3}
+  ],
+  "delivered": [
+    {"type":"delivered","eventId":"00000000-0000-4000-8000-000000000201","chatId":7,"messageId":42}
+  ],
+  "read": [
+    {"type":"read","eventId":"00000000-0000-4000-8000-000000000202","chatId":7,"readPosition":121}
+  ],
+  "resyncRequired": [
+    {"type":"resync_required"}
+  ],
+  "error": [
+    {"type":"error","code":"unsupported_version"},
+    {"type":"error","code":"unauthorized"},
+    {"type":"error","code":"auth_timeout"},
+    {"type":"error","code":"token_expired"}
+  ]
+}

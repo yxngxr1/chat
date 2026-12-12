@@ -6,6 +6,8 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -28,12 +30,12 @@ public class MessageDTO {
     @Schema(description = "Текст сообщения", example = "Привет, как дела?")
     private String content; // Текст сообщения
 
-    @NotBlank
-    @Schema(description = "Дата и время отправки сообщения", example = "2025-03-20T14:30:00")
+    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время отправки сообщения", example = "2025-03-20T14:30:00")
     private LocalDateTime sentAt; // Время отправки
 
-    @NotBlank
-    @Schema(description = "Дата и время изменения сообщения", example = "2025-03-20T14:30:00")
+    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            types = {"string", "null"}, description = "Дата и время изменения сообщения", example = "2025-03-20T14:30:00")
     private LocalDateTime updateAt; // Время последнего изменения
 }
 

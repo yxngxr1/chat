@@ -1,0 +1,78 @@
+{
+  "login": [
+    {"body":{"username":"alice","password":"example-only"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+  ],
+  "refreshToken": [
+    {"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+  ],
+  "getAllChatsByUser": [
+    {"responses":{"200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}]}}
+  ],
+  "createChat": [
+    {"body":{"chatType":"SELF","userIds":[]},"responses":{"200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}}}
+  ],
+  "getAllChats": [
+    {"responses":{"200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}]}}
+  ],
+  "deleteChat": [
+    {"params":{"chatId":7},"responses":{"200":null}}
+  ],
+  "getChatById": [
+    {"params":{"chatId":7},"responses":{"200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}}}
+  ],
+  "updateChat": [
+    {"params":{"chatId":8},"body":{"name":"Team"},"responses":{"200":{"id":8,"name":"Team","description":"Keep","creatorId":1,"type":"GROUP","createdAt":"2026-12-13T10:00:00"}}},
+    {"params":{"chatId":8},"body":{"description":null},"responses":{"200":{"id":8,"name":"Team","description":null,"creatorId":1,"type":"GROUP","createdAt":"2026-12-13T10:00:00"}}}
+  ],
+  "joinUserInChat": [
+    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{"200":{"chatId":8,"userIds":[2]}}}
+  ],
+  "leaveUserFromChat": [
+    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{"200":{"chatId":8,"userIds":[2]}}}
+  ],
+  "getMessagesBefore": [
+    {"params":{"chatId":7,"localDateTime":"2026-12-13T10:03:00.123456","size":10},"responses":{"200":[]}}
+  ],
+  "sendMessage": [
+    {"params":{"chatId":7},"body":{"content":"Привет"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}}}
+  ],
+  "getAllMessagesByChatId": [
+    {"params":{"chatId":7},"responses":{"200":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}]}}
+  ],
+  "deleteMessage": [
+    {"params":{"chatId":7,"msgId":42},"responses":{"200":null}}
+  ],
+  "updateMessage": [
+    {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}}
+  ],
+  "getAllUsers": [
+    {"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+  ],
+  "createUser": [
+    {"body":{"username":"alice","password":"example-only","email":"alice@example.test"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+  ],
+  "updateUser": [
+    {"body":{"username":"bob"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+  ],
+  "getUsersByChatId": [
+    {"params":{"chatId":7},"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+  ],
+  "deleteUser_1": [
+    {"responses":{"200":null}}
+  ],
+  "getMe": [
+    {"responses":{"200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}}}
+  ],
+  "getUserRoles": [
+    {"responses":{"200":["ROLE_USER"]}}
+  ],
+  "searchUsers": [
+    {"params":{"query":"ali"},"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+  ],
+  "deleteUser": [
+    {"params":{"userId":1},"responses":{"200":null}}
+  ],
+  "getUserById": [
+    {"params":{"userId":1},"responses":{"200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}}}
+  ]
+}

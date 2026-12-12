@@ -8,6 +8,8 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,8 +28,8 @@ public class UserDTO {
     @Schema(description = "Адрес электронной почты", example = "jondoe@gmail.com")
     private String email;
 
-    @NotBlank
-    @Schema(description = "Дата и время создания пользователя", example = "2025-03-20T12:00:00")
+    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время создания пользователя", example = "2025-03-20T12:00:00")
     private LocalDateTime createdAt;
 }
 

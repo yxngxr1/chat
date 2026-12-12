@@ -1,0 +1,283 @@
+openapi: 3.1.0
+info:
+  title: Chat — проект команд и восстановления
+  version: 1.0.0
+  description: |
+    Будущие операции MSG-01, SYNC-01 и READ-01. Работающий API описан в ../openapi.json.
+    Сервер определяет пользователя по токену и проверяет членство при каждом запросе.
+    Все позиции относятся к одному чату. Курсоры непрозрачны и привязаны к чату.
+security:
+  - bearerAuth: []
+paths:
+  /api/messages/chat/{chatId}:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      operationId: sendMessage
+      description: |
+        Новый клиент создаёт UUID один раз на намерение отправить сообщение.
+        После проверки прав повтор того же ключа автора, чата и текста возвращает тот же
+        результат создания даже после правки или удаления. Подтверждение не восстанавливает
+        текст. Старый клиент без ключа получает прежний MessageDTO без гарантии от дублей.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/Send'
+                - $ref: '#/components/schemas/LegacySend'
+      responses:
+        '200':
+          description: Подтверждение записи с ключом либо прежний ответ без ключа
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SendReceipt'
+                  - $ref: '../openapi.json#/components/schemas/MessageDTO'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Ключ автора уже использован для другого чата или текста
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, const: client_message_id_conflict }
+                additionalProperties: false
+  /api/messages/chat/{chatId}/history:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      operationId: history
+      description: |
+        Первая страница и changesCursor получены из одного снимка. Сортировка по (sentAt, id)
+        от новых к старым. Для более ранних страниц передать nextBefore. Их получение
+        не сдвигает курсор догрузки изменений. Прежний GET по времени сохраняет массив.
+      parameters:
+        - name: before
+          in: query
+          schema: { $ref: '#/components/schemas/Cursor' }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Страница истории, в конце nextBefore равен null
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoryPage' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/messages/chat/{chatId}/changes:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      operationId: changes
+      description: |
+        Изменения строго после after по возрастанию position. Первый after берётся из
+        changesCursor. Сохранять nextCursor после применения всей страницы. При hasMore
+        продолжать сразу. Без новых событий вернуть пустой массив и тот же курсор.
+        Уведомление WSS инициирует запрос, но не заменяет HTTP-ответ.
+      parameters:
+        - name: after
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Cursor' }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Страница журнала с текстом доступных сообщений и отметками удаления
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangesPage' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410':
+          description: Курсор устарел. Заново получить первую страницу истории и её курсор
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, const: resync_required }
+                additionalProperties: false
+  /api/messages/chat/{chatId}/delivered:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    put:
+      operationId: delivered
+      description: Повтор подтверждения того же сообщения тем же устройством не меняет статистику.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeliveryAck' }
+      responses:
+        '204': { description: Получение подтверждено }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/UnknownMessage' }
+  /api/messages/chat/{chatId}/read:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    put:
+      operationId: markRead
+      description: |
+        По ID видимого сообщения сервер находит позицию его создания в этом чате.
+        Сохраняется максимум прежней и найденной позиций для пользователя на всех устройствах.
+        Позиция правки не участвует в сравнении. Повтор не публикует событие.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadAck' }
+      responses:
+        '204': { description: Просмотр учтён }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/UnknownMessage' }
+  /api/messages/chat/{chatId}/receipts:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      operationId: receipts
+      description: Начальное состояние и повторная синхронизация после уведомлений о доставке и прочтении.
+      responses:
+        '200':
+          description: Позиция и счётчик вызывающего пользователя, доступные ему подтверждения участников
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipts' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ChatId:
+      name: chatId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+  responses:
+    Invalid: { description: Неверный запрос или курсор }
+    Unauthorized: { description: Нет действительного токена }
+    Forbidden: { description: Нет доступа к чату }
+    UnknownMessage: { description: Сообщение не найдено в указанном чате }
+  schemas:
+    Id: { type: integer, minimum: 1, format: int64 }
+    Cursor: { type: string, minLength: 1 }
+    Send:
+      type: object
+      required: [content, clientMessageId]
+      additionalProperties: false
+      properties:
+        clientMessageId: { type: string, format: uuid }
+        content: { $ref: '../openapi.json#/components/schemas/MessageCreateRequest/properties/content' }
+    LegacySend:
+      type: object
+      required: [content]
+      additionalProperties: false
+      properties:
+        content: { $ref: '../openapi.json#/components/schemas/MessageCreateRequest/properties/content' }
+    SendReceipt:
+      type: object
+      required: [clientMessageId, chatId, messageId, version]
+      additionalProperties: false
+      properties:
+        clientMessageId: { type: string, format: uuid }
+        chatId: { $ref: '#/components/schemas/Id' }
+        messageId: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1, description: Версия при создании }
+    Message:
+      allOf:
+        - $ref: '../openapi.json#/components/schemas/MessageDTO'
+        - type: object
+          required: [version, createdPosition]
+          properties:
+            version: { type: integer, minimum: 1 }
+            createdPosition: { $ref: '#/components/schemas/Id' }
+    HistoryPage:
+      type: object
+      required: [items, nextBefore, changesCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Message' }
+        nextBefore: { type: [string, 'null'], minLength: 1 }
+        changesCursor: { $ref: '#/components/schemas/Cursor' }
+    ChangesPage:
+      type: object
+      required: [items, nextCursor, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Change' }
+        nextCursor: { $ref: '#/components/schemas/Cursor' }
+        hasMore: { type: boolean }
+    Change:
+      description: |
+        Метаданные совпадают с WSS. Для создания и правки приложено сообщение той же версии.
+        Удаление оставляет только метаданные. Клиент хранит максимальную версию, включая удаление.
+      type: object
+      required: [type, eventId, chatId, messageId, position, version]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [message.created, message.updated, message.deleted] }
+        eventId: { type: string, format: uuid }
+        chatId: { $ref: '#/components/schemas/Id' }
+        messageId: { $ref: '#/components/schemas/Id' }
+        position: { $ref: '#/components/schemas/Id' }
+        version: { type: integer, minimum: 1 }
+        message: { $ref: '#/components/schemas/Message' }
+      if:
+        properties:
+          type: { const: message.deleted }
+      then:
+        not: { required: [message] }
+      else:
+        required: [message]
+    DeliveryAck:
+      type: object
+      additionalProperties: false
+      required: [deviceId, messageId]
+      properties:
+        deviceId: { type: string, format: uuid }
+        messageId: { $ref: '#/components/schemas/Id' }
+    ReadAck:
+      type: object
+      additionalProperties: false
+      required: [messageId]
+      properties:
+        messageId: { $ref: '#/components/schemas/Id' }
+    Receipts:
+      type: object
+      required: [readPosition, unreadCount, participants]
+      properties:
+        readPosition: { type: integer, minimum: 0 }
+        unreadCount: { type: integer, minimum: 0 }
+        participants:
+          type: array
+          items:
+            type: object
+            required: [userId, readPosition, deliveredMessageIds]
+            properties:
+              userId: { $ref: '#/components/schemas/Id' }
+              readPosition: { type: integer, minimum: 0 }
+              deliveredMessageIds:
+                type: array
+                uniqueItems: true
+                items: { $ref: '#/components/schemas/Id' }

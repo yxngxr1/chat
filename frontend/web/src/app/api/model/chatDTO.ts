@@ -24,7 +24,7 @@ export interface ChatDTO {
     /**
      * Описание чата
      */
-    description: string;
+    description: string | null;
     /**
      * Создатель чата
      */

@@ -23,6 +23,9 @@ repositories {
     mavenCentral()
 }
 
+// Docker Engine 29 support on the Testcontainers 1.x line used by Boot 3.4.
+extra["testcontainers.version"] = "1.21.4"
+
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-security")
@@ -34,6 +37,8 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
+    testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation("org.testcontainers:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     implementation("me.paulschwarz:spring-dotenv:4.0.0")
@@ -45,7 +50,20 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    useJUnitPlatform { excludeTags("openapi") }
+}
+
+tasks.register<Test>("exportOpenApi") {
+    description = "Export the HTTP contract from Springdoc against an isolated PostgreSQL."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("openapi") }
+    val snapshot = layout.buildDirectory.file("contracts/openapi.json")
+    outputs.file(snapshot)
+    outputs.file(layout.buildDirectory.file("contracts/samples.json"))
+    outputs.upToDateWhen { false }
+    systemProperty("openapi.output", snapshot.get().asFile)
 }
 
 tasks.bootJar {

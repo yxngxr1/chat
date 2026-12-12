@@ -1,0 +1,123 @@
+{
+  "current": {
+    "MessageCreateRequest": [
+      {},
+      {
+        "content": ""
+      }
+    ],
+    "ChatUpdateRequest": [
+      {
+        "description": 42
+      }
+    ],
+    "MessageDTO": [
+      {
+        "id": 42,
+        "chatId": 7,
+        "senderId": 1,
+        "content": "Привет",
+        "sentAt": "2026-12-13T10:03:00.123456Z",
+        "updateAt": null
+      }
+    ]
+  },
+  "planned": {
+    "Send": [
+      {
+        "content": "legacy only"
+      },
+      {
+        "clientMessageId": "bad",
+        "content": "x"
+      }
+    ],
+    "SendReceipt": [
+      {
+        "clientMessageId": "00000000-0000-4000-8000-000000000021",
+        "chatId": 7,
+        "messageId": 42,
+        "version": 1,
+        "content": "deleted"
+      }
+    ],
+    "Change": [
+      {
+        "type": "message.deleted",
+        "eventId": "00000000-0000-4000-8000-000000000124",
+        "chatId": 7,
+        "messageId": 42,
+        "position": 124,
+        "version": 3,
+        "message": {
+          "id": 42,
+          "chatId": 7,
+          "senderId": 1,
+          "content": "Привет",
+          "sentAt": "2026-12-13T10:03:00.123456",
+          "updateAt": null,
+          "version": 1,
+          "createdPosition": 121
+        }
+      },
+      {
+        "type": "message.created",
+        "eventId": "00000000-0000-4000-8000-000000000121",
+        "chatId": 7,
+        "messageId": 42,
+        "position": 121,
+        "version": 1
+      }
+    ],
+    "DeliveryAck": [
+      {
+        "messageId": 42
+      }
+    ],
+    "ReadAck": [
+      {
+        "position": 123
+      }
+    ]
+  },
+  "events": {
+    "auth": [
+      {
+        "type": "auth",
+        "protocol": 1
+      },
+      {
+        "type": "auth",
+        "protocol": 2,
+        "token": "test"
+      }
+    ],
+    "messageChanged": [
+      {
+        "type": "message.created",
+        "chatId": 7,
+        "messageId": 42,
+        "position": 121,
+        "version": 1
+      },
+      {
+        "type": "message.created",
+        "eventId": "00000000-0000-4000-8000-000000000121",
+        "chatId": 7,
+        "messageId": 42,
+        "position": 121,
+        "version": 1,
+        "content": "private"
+      },
+      {
+        "type": "message.created",
+        "eventId": "00000000-0000-4000-8000-000000000121",
+        "chatId": 7,
+        "messageId": 42,
+        "position": 121,
+        "version": 1,
+        "token": "test"
+      }
+    ]
+  }
+}
