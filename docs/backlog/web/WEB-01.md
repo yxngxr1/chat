@@ -10,7 +10,7 @@
 
 В `frontend/` сделать один сервис /ws/events для всех чатов, отправку через MSG-01 и объединение истории и событий по ID, версии и курсору.
 
-**Точки входа.** [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
+**Точки входа.** [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
 
 ## Границы
 

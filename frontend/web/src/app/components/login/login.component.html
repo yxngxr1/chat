@@ -1,0 +1,75 @@
+<!-- login.component.html -->
+<div class="center-container">
+  <mat-card>
+    <mat-tab-group mat-align-tabs="center">
+      <!-- Вкладка логина -->
+      <mat-tab label="Войти">
+        <form (ngSubmit)="onLoginSubmit()">
+          <mat-form-field appearance="fill">
+            <mat-label>Ник</mat-label>
+            <input 
+              matInput
+              [(ngModel)]="loginRequest.username" 
+              name="username" 
+              placeholder="Username"
+              required>
+          </mat-form-field>
+
+          <mat-form-field appearance="fill">
+            <mat-label>Пароль</mat-label>
+            <input 
+              matInput
+              type="password" 
+              [(ngModel)]="loginRequest.password" 
+              name="password"
+              placeholder="Password"
+              required>
+          </mat-form-field>
+
+          <mat-error *ngIf="loginError">{{ loginError }}</mat-error>
+          <button mat-raised-button color="primary" type="submit">Войти</button>
+        </form>
+      </mat-tab>
+
+      <!-- Вкладка регистрации -->
+      <mat-tab label="Создать аккаунт">
+        <form (ngSubmit)="onRegisterSubmit()">
+          <mat-form-field appearance="fill">
+            <mat-label>Ник</mat-label>
+            <input 
+              matInput
+              [(ngModel)]="registrationRequest.username" 
+              name="username" 
+              placeholder="Username"
+              required>
+          </mat-form-field>
+
+          <mat-form-field appearance="fill">
+            <mat-label>Почта</mat-label>
+            <input 
+              matInput
+              type="email"
+              [(ngModel)]="registrationRequest.email" 
+              name="email"
+              placeholder="Email"
+              required>
+          </mat-form-field>
+
+          <mat-form-field appearance="fill">
+            <mat-label>Пароль</mat-label>
+            <input 
+              matInput
+              type="password" 
+              [(ngModel)]="registrationRequest.password" 
+              name="password"
+              placeholder="Password"
+              required>
+          </mat-form-field>
+          
+          <mat-error *ngIf="registrationError">{{ registrationError }}</mat-error>
+          <button mat-raised-button color="primary" type="submit">Создать аккаунт</button>
+        </form>
+      </mat-tab>
+    </mat-tab-group>
+  </mat-card>
+</div>

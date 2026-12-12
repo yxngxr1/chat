@@ -10,7 +10,7 @@
 
 Добавить в chat отдельно запускаемый издатель outbox → Redis Pub/Sub. Адресовать каналы по той же проверенной паре (issuer, subject), которой пользуется Delivery Service.
 
-**Точки входа.** [MessageService](../../../src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
+**Точки входа.** [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/openapi.yaml) · [карта контрактов](../../repositories.md)
 
 ## Границы
 

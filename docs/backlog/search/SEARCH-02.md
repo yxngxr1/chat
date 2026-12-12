@@ -10,7 +10,7 @@
 
 Реализовать серверный поиск с проверкой области видимости и страницу/диалог поиска в Angular с переходом к найденному сообщению.
 
-**Точки входа.** [репозиторий истории](../../../src/main/java/com/ssau/chat/repository/MessageRepository.java) · [данные и поиск](../../architecture/data-search.md) · [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [ChatService](../../../src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../src/main/java/com/ssau/chat/security/SecurityConfig.java)
+**Точки входа.** [репозиторий истории](../../../backend/chat/src/main/java/com/ssau/chat/repository/MessageRepository.java) · [данные и поиск](../../architecture/data-search.md) · [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [ChatService](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) · [политика HTTP](../../../backend/chat/src/main/java/com/ssau/chat/security/SecurityConfig.java)
 
 ## Границы
 

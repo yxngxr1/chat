@@ -5,15 +5,14 @@
 Понадобятся Git, работающий Docker Engine и Docker Compose v2. Команды ниже создают новый клон.
 
 ```sh
-git clone --recurse-submodules https://github.com/yxngxr1/vtelegramme.git
-cd vtelegramme
-git submodule status
+git clone https://github.com/yxngxr1/chat.git
+cd chat
 cp .env.example .env
 ```
 
-Для ранее созданного клона достаточно `git submodule update --init --recursive`. Файл `.env` в корне сборочного репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. `JwtService` умножает время жизни на 1000 при расчёте даты в миллисекундах, поэтому в переменных `JWT_*_EXPIRATION` нужны секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](https://github.com/yxngxr1/vtelegramme/blob/9cc31dfe89bd2147bfc7c2f8ad8e8249a518bd7e/.env.example) · [Конфигурация Compose](https://github.com/yxngxr1/vtelegramme/blob/9cc31dfe89bd2147bfc7c2f8ad8e8249a518bd7e/docker-compose.yaml) · [Расчёт срока JWT](../../src/main/java/com/ssau/chat/security/service/JwtService.java)
+Файл `.env` в корне репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. `JwtService` умножает время жизни на 1000 при расчёте даты в миллисекундах, поэтому в переменных `JWT_*_EXPIRATION` нужны секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](../../.env.example) · [Конфигурация Compose](../../docker-compose.yaml) · [Расчёт срока JWT](../../backend/chat/src/main/java/com/ssau/chat/security/service/JwtService.java)
 
-Для нового тома Compose использует PostgreSQL 17.9. Перед подключением существующего тома сверьте major-версию сервера и путь к данным.
+Для нового тома Compose использует PostgreSQL 17.9. Имя проекта по умолчанию — `vtelegramme`, имя тома — `vtelegramme_chat-data`. При переезде передайте прежнее имя проекта через `docker compose -p <имя>` или `COMPOSE_PROJECT_NAME` и используйте прежние настройки окружения. До запуска сравните поле `volumes.chat-data.name` из `docker compose config --format json` с именем существующего тома. Сверьте major-версию PostgreSQL и путь к данным. После запуска проверьте чтение прежней записи.
 
 ```sh
 docker compose config --quiet
@@ -33,18 +32,18 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Только API или интерфейс
 
-- **Бэкенд.** Из корня `chat-service` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
-- **Angular.** Из корня `chat-web` с совместимым Node.js и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/package.json) · [Адрес API](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/environment.ts)
+- **Бэкенд.** Из `backend/chat/` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../backend/chat/.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
+- **Angular.** Из `frontend/web/` с Node.js 22 и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](../../frontend/web/package.json) · [Адрес API](../../frontend/web/src/environment.ts)
 
 ### Демоданные
 
-Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../.env.example)
+Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../backend/chat/.env.example)
 
 ## Весь проект · локальный k3d
 
-В сборочном репозитории `vtelegramme` команда `make local-up` собирает закреплённые версии Chat и Angular, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. До приёмки [BUILD-02](../backlog/build/BUILD-02.md) запускайте стенд из `vtelegramme/main` с закреплёнными подмодулями. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
+Команда `make local-up` из корня `chat` собирает образы Chat и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. При переносе прежнего стенда команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
 
-Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня сборочного репозитория выполните:
+Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня `chat` выполните:
 
 ```sh
 make local-up

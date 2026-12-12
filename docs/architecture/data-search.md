@@ -11,12 +11,12 @@ erDiagram
     APP_USER ||--o{ MESSAGE : writes
 ```
 
-`app_user` содержит профиль, хеш пароля и роль. `chat` хранит создателя и тип `PRIVATE`, `GROUP` или `SELF`. В `chat_user` составной ключ из ID чата и пользователя. `message` содержит автора, чат, текст, даты создания и изменения. Индекс `(chat_id, sent_at)` объявлен в сущности. Hibernate обновляет схему при запуске через `ddl-auto=update`. [Сущности](../../src/main/java/com/ssau/chat/entity) · [Индекс](../../src/main/java/com/ssau/chat/entity/MessageEntity.java) · [JPA](../../src/main/resources/application.yaml)
+`app_user` содержит профиль, хеш пароля и роль. `chat` хранит создателя и тип `PRIVATE`, `GROUP` или `SELF`. В `chat_user` составной ключ из ID чата и пользователя. `message` содержит автора, чат, текст, даты создания и изменения. Индекс `(chat_id, sent_at)` объявлен в сущности. Hibernate обновляет схему при запуске через `ddl-auto=update`. [Сущности](../../backend/chat/src/main/java/com/ssau/chat/entity) · [Индекс](../../backend/chat/src/main/java/com/ssau/chat/entity/MessageEntity.java) · [JPA](../../backend/chat/src/main/resources/application.yaml)
 
 | Сценарий | Поведение |
 |---|---|
-| Страница истории | `GET /api/messages/chat/{chatId}` принимает `localDateTime` и `size`, по умолчанию 100. Запрос выбирает `sent_at < курсор`, сортирует по времени убывания. При одинаковом времени на границе страницы часть записей может быть пропущена. Есть также выдача всей истории через `/all`. [Контроллер](../../src/main/java/com/ssau/chat/controller/MessageController.java) · [SQL](../../src/main/java/com/ssau/chat/repository/MessageRepository.java) |
-| Поиск для выбора собеседника | `GET /api/users/search` ищет по имени через `ILIKE` с лимитом 10. Диалог создания чата использует этот endpoint. Полнотекстовый поиск по содержимому сообщений запланирован. [Запрос](../../src/main/java/com/ssau/chat/repository/UserRepository.java) · [Форма Angular](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/create-chat-dialog/create-chat-dialog.component.ts) |
+| Страница истории | `GET /api/messages/chat/{chatId}` принимает `localDateTime` и `size`, по умолчанию 100. Запрос выбирает `sent_at < курсор`, сортирует по времени убывания. При одинаковом времени на границе страницы часть записей может быть пропущена. Есть также выдача всей истории через `/all`. [Контроллер](../../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java) · [SQL](../../backend/chat/src/main/java/com/ssau/chat/repository/MessageRepository.java) |
+| Поиск для выбора собеседника | `GET /api/users/search` ищет по имени через `ILIKE` с лимитом 10. Диалог создания чата использует этот endpoint. Полнотекстовый поиск по содержимому сообщений запланирован. [Запрос](../../backend/chat/src/main/java/com/ssau/chat/repository/UserRepository.java) · [Форма Angular](../../frontend/web/src/app/components/create-chat-dialog/create-chat-dialog.component.ts) |
 
 ## План
 
