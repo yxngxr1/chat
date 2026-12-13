@@ -10,10 +10,10 @@ import com.ssau.chat.mapper.UserMapper;
 import com.ssau.chat.repository.UserRepository;
 import com.ssau.chat.security.service.JwtService;
 import com.ssau.chat.service.utils.UserServiceHelper;
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -27,7 +27,6 @@ public class UserService implements UserDetailsService {
 
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
-
     private final ChatUserService chatUserService;
 
     private final ChatAccessPolicy accessPolicy;
@@ -132,6 +131,6 @@ public class UserService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) {
         return userRepository
                 .findByUsername(username)
-                .orElseThrow(() -> new EntityNotFoundException("Пользователь с именем " + username + " не найден"));
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 }

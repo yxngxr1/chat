@@ -13,7 +13,7 @@
         </button>
         <span class="profile-label">{{ profile.username }}</span>
     </div>
-    <button *ngIf="profile$ | async as profile" mat-icon-button (click)="logout()">
+    <button *ngIf="authenticated$ | async" mat-icon-button aria-label="Выйти" (click)="logout()">
         <mat-icon>logout</mat-icon>
     </button>
     

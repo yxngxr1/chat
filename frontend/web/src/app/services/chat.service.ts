@@ -1,18 +1,18 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DestroyRef, Injectable } from '@angular/core';
+import { BehaviorSubject, catchError, EMPTY, Observable } from 'rxjs';
 import { ApiService } from './api.service'; // Сервис для API-запросов
-import { ChatDTO, UserDTO } from '../api';
+import { ChatDTO } from '../api';
 import { ChatUnreadDto } from '../models/chat.unread';
 import { WebSocketService } from './WebSocket.service';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable()
 export class ChatService {
   private chatsSubject = new BehaviorSubject<ChatUnreadDto[]>([]); 
   chats$ = this.chatsSubject.asObservable(); 
 
   constructor(
+    private destroyRef: DestroyRef,
     private api: ApiService,
     private wsService: WebSocketService,
   ) {
@@ -20,18 +20,18 @@ export class ChatService {
     this.subscribeToMessages();
   }
 
-  loadChats(): void {
-    this.api.apiService.getAllChatsByUser().subscribe(chats => {
-        const chatsWithUnreadCount = chats.map(chat => ({
-          ...chat,
-          unreadCount: 0,  // Изначально у чата нет непрочитанных сообщений
-        }));
-        this.chatsSubject.next(chatsWithUnreadCount);
-      });
+  private loadChats(): void {
+    this.api.apiService.getAllChatsByUser().pipe(
+      takeUntilDestroyed(this.destroyRef),
+      catchError(() => EMPTY)
+    ).subscribe(chats => this.chatsSubject.next(chats.map(chat => ({ ...chat, unreadCount: 0 }))));
   }
 
   loadChat(chatId: number): Observable<ChatDTO> {
-    return this.api.apiService.getChatById(chatId);
+    return this.api.apiService.getChatById(chatId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      catchError(() => EMPTY)
+    );
   }
 
   addChat(newChat: ChatDTO): void {
@@ -50,7 +50,7 @@ export class ChatService {
   }
 
   private subscribeToMessages() {
-    this.wsService.getMessages().subscribe(message => {
+    this.wsService.getMessages().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(message => {
       const currentChats = this.chatsSubject.getValue();
       const chatExists = currentChats.some(chat => chat.id === message.chatId);
   

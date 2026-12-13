@@ -1,5 +1,78 @@
 {
   "components": {
+    "responses": {
+      "access_denied": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/access_denied"
+            }
+          }
+        },
+        "description": "Нет доступа"
+      },
+      "authentication_required": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/authentication_required"
+            }
+          }
+        },
+        "description": "Требуется вход",
+        "headers": {
+          "WWW-Authenticate": {
+            "required": true,
+            "schema": {
+              "enum": [
+                "Bearer"
+              ],
+              "type": "string"
+            }
+          }
+        }
+      },
+      "internal_error": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/internal_error"
+            }
+          }
+        },
+        "description": "Внутренняя ошибка сервера"
+      },
+      "invalid_credentials": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/invalid_credentials"
+            }
+          }
+        },
+        "description": "Неверное имя пользователя или пароль"
+      },
+      "invalid_request": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/invalid_request"
+            }
+          }
+        },
+        "description": "Некорректный запрос"
+      },
+      "not_found": {
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/not_found"
+            }
+          }
+        },
+        "description": "Ресурс не найден"
+      }
+    },
     "schemas": {
       "ChatCreateRequest": {
         "description": "Запрос для создания нового чата",
@@ -418,6 +491,216 @@
           }
         },
         "type": "object"
+      },
+      "access_denied": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/access_denied"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              403
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "access_denied"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "authentication_required": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/authentication_required"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              401
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "authentication_required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "internal_error": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/internal_error"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              500
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "internal_error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "invalid_credentials": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/invalid_credentials"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              403
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "invalid_credentials"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "invalid_request": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/invalid_request"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              400
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "invalid_request"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "not_found": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "enum": [
+              "/problems/not_found"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              404
+            ],
+            "format": "int32",
+            "type": "integer"
+          },
+          "code": {
+            "enum": [
+              "not_found"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -458,6 +741,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/invalid_credentials"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "summary": "Получение токена",
@@ -480,6 +775,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "summary": "Обновление токена",
@@ -505,6 +809,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -540,6 +853,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -570,6 +895,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -601,6 +938,21 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -637,6 +989,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -683,6 +1050,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -731,6 +1113,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -779,6 +1176,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -839,6 +1251,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -885,6 +1309,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -926,6 +1365,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -966,6 +1417,21 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1021,6 +1487,21 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1051,6 +1532,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1086,6 +1576,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "summary": "Создание нового пользователя",
@@ -1116,6 +1615,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1157,6 +1668,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1177,6 +1700,21 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1202,6 +1740,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1232,6 +1782,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1274,6 +1833,15 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "summary": "Поиск пользователей по имени",
@@ -1300,6 +1868,21 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [
@@ -1336,6 +1919,18 @@
               }
             },
             "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
           }
         },
         "security": [

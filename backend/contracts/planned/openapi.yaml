@@ -39,16 +39,12 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '409':
           description: Ключ автора уже использован для другого чата или текста
           content:
-            application/json:
-              schema:
-                type: object
-                required: [code]
-                properties:
-                  code: { type: string, const: client_message_id_conflict }
-                additionalProperties: false
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MessageConflict' }
   /api/messages/chat/{chatId}/history:
     parameters:
       - $ref: '#/components/parameters/ChatId'
@@ -72,6 +68,7 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/messages/chat/{chatId}/changes:
     parameters:
       - $ref: '#/components/parameters/ChatId'
@@ -97,16 +94,12 @@ paths:
         '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
         '410':
           description: Курсор устарел. Заново получить первую страницу истории и её курсор
           content:
-            application/json:
-              schema:
-                type: object
-                required: [code]
-                properties:
-                  code: { type: string, const: resync_required }
-                additionalProperties: false
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ResyncRequired' }
   /api/messages/chat/{chatId}/delivered:
     parameters:
       - $ref: '#/components/parameters/ChatId'
@@ -124,6 +117,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/UnknownMessage' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/messages/chat/{chatId}/read:
     parameters:
       - $ref: '#/components/parameters/ChatId'
@@ -144,6 +138,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/UnknownMessage' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /api/messages/chat/{chatId}/receipts:
     parameters:
       - $ref: '#/components/parameters/ChatId'
@@ -158,6 +153,7 @@ paths:
               schema: { $ref: '#/components/schemas/Receipts' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
 
 components:
   securitySchemes:
@@ -173,11 +169,54 @@ components:
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
   responses:
-    Invalid: { description: Неверный запрос или курсор }
-    Unauthorized: { description: Нет действительного токена }
-    Forbidden: { description: Нет доступа к чату }
-    UnknownMessage: { description: Сообщение не найдено в указанном чате }
+    Invalid:
+      description: Неверный запрос или курсор
+      content:
+        application/problem+json:
+          schema: { $ref: '../openapi.json#/components/schemas/invalid_request' }
+    Unauthorized:
+      description: Нет действительного токена
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema: { type: string, const: Bearer }
+      content:
+        application/problem+json:
+          schema: { $ref: '../openapi.json#/components/schemas/authentication_required' }
+    Forbidden:
+      description: Нет доступа к чату
+      content:
+        application/problem+json:
+          schema: { $ref: '../openapi.json#/components/schemas/access_denied' }
+    UnknownMessage:
+      description: Сообщение не найдено в указанном чате
+      content:
+        application/problem+json:
+          schema: { $ref: '../openapi.json#/components/schemas/not_found' }
+    InternalError:
+      description: Непредвиденная ошибка сервера
+      content:
+        application/problem+json:
+          schema: { $ref: '../openapi.json#/components/schemas/internal_error' }
   schemas:
+    MessageConflict:
+      type: object
+      required: [type, title, status, code]
+      additionalProperties: false
+      properties:
+        type: { type: string, const: /problems/client_message_id_conflict }
+        title: { type: string, minLength: 1 }
+        status: { type: integer, const: 409 }
+        code: { type: string, const: client_message_id_conflict }
+    ResyncRequired:
+      type: object
+      required: [type, title, status, code]
+      additionalProperties: false
+      properties:
+        type: { type: string, const: /problems/resync_required }
+        title: { type: string, minLength: 1 }
+        status: { type: integer, const: 410 }
+        code: { type: string, const: resync_required }
     Id: { type: integer, minimum: 1, format: int64 }
     Cursor: { type: string, minLength: 1 }
     Send:

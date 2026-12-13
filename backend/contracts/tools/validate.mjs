@@ -28,6 +28,7 @@ assert.ok(document && !errors.length, errors.map(d => d.message).join('\n') || '
 // Document URLs are identifiers only. All references resolve locally.
 const http = addFormats(new Ajv2020({ strict: false, allErrors: true }));
 http.addFormat('int64', true);
+http.addFormat('int32', { type: 'number', validate: n => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647 });
 const ws = addFormats(new Ajv({ strict: false, allErrors: true }));
 const liveId = 'https://contracts.test/openapi.json';
 const planId = 'https://contracts.test/planned/openapi.yaml';
@@ -69,7 +70,14 @@ function omitEach(label, validate, value, keys) {
   visit(copy, '', keys);
 }
 
-function checkHttp(spec, id, fixtures, rejected, observed = {}) {
+const emptyResponses = new Set(['deleteChat:200', 'deleteMessage:200', 'deleteUser:200', 'deleteUser_1:200',
+  'delivered:204', 'markRead:204']);
+const problemCodes = {
+  400: 'invalid_request', 401: 'authentication_required', 403: 'access_denied', 404: 'not_found',
+  409: 'client_message_id_conflict', 410: 'resync_required', 500: 'internal_error'
+};
+
+function checkHttp(spec, id, fixtures, rejected, { errors = [], ...observed } = {}) {
   const validators = new Map();
   const operationIds = new Set();
   let statuses = 0;
@@ -106,15 +114,31 @@ function checkHttp(spec, id, fixtures, rejected, observed = {}) {
       const expected = new Set(Object.keys(op.responses));
       statuses += expected.size;
 
-      function response(status, data) {
+      function response(status, data, contentType) {
         const label = name + ' HTTP ' + status;
         assert.ok(Object.hasOwn(op.responses, status), 'Unexpected ' + label);
         const { content } = lookup(op.responses[status]);
-        if (!content) assert.equal(data, null, label + ' must have no body');
-        else {
-          const validate = schema(content['application/json'].schema);
+        if (emptyResponses.has(name + ':' + status)) {
+          assert.equal(content, undefined, label + ' must not declare content');
+          assert.equal(data, null, label + ' must have no body');
+        } else {
+          const error = Number(status) >= 400;
+          const mime = error ? 'application/problem+json' : 'application/json';
+          assert.deepEqual(Object.keys(content ?? {}), [mime], label + ' unexpected media type');
+          if (contentType !== undefined) {
+            assert.equal(contentType.split(';')[0].trim().toLowerCase(), mime, label + ' wrong Content-Type');
+          }
+          const validate = schema(content[mime].schema);
           verify(label, validate, data);
-          if (id === planId) omitEach(label, validate, data);
+          if (error) {
+            const code = name === 'login' && status === '403' ? 'invalid_credentials' : problemCodes[status];
+            assert.ok(code && data.code === code && data.status === Number(status)
+              && data.type === '/problems/' + code, label + ' mismatched problem');
+            for (const [field, value] of Object.entries({
+              code: 'another_code', type: '/problems/another_code', status: 418, title: '', token: 'private'
+            })) verify(label + ' invalid ' + field, validate, { ...data, [field]: value }, false);
+          }
+          if (error || id === planId) omitEach(label, validate, data);
         }
         expected.delete(status);
       }
@@ -147,15 +171,24 @@ function checkHttp(spec, id, fixtures, rejected, observed = {}) {
       }
       assert.equal(expected.size, 0, name + ' missing examples for ' + [...expected]);
       if (Object.hasOwn(observed, name)) response('200', observed[name]);
+      for (const sample of errors.filter(e => e.operation === name)) {
+        assert.ok(sample.contentType && sample.status >= 400, name + ' missing error metadata');
+        response(String(sample.status), sample.body, sample.contentType);
+      }
     }
   }
   assert.deepEqual(new Set(Object.keys(fixtures)), operationIds, 'HTTP fixtures do not match operations');
   for (const name of Object.keys(observed)) assert.ok(operationIds.has(name), 'Unknown sample ' + name);
+  for (const { operation } of errors) assert.ok(operationIds.has(operation), 'Unknown error sample ' + operation);
   console.log(`${spec.info.title}: ${operationIds.size} operations, ${statuses} response variants`);
 }
 
-checkHttp(current, liveId, liveCalls, invalid.current,
-  process.argv[2] ? json(process.argv[2]) : {});
+const samples = process.argv[2] ? json(process.argv[2]) : {};
+if (process.argv[2]) {
+  assert.deepEqual(new Set(samples.errors.map(e => e.status)), new Set([400, 401, 403, 404, 500]),
+    'Missing exported error status');
+}
+checkHttp(current, liveId, liveCalls, invalid.current, samples);
 checkHttp(planned, planId, calls, invalid.planned);
 
 const channel = events.channels.events;

@@ -84,7 +84,7 @@ class ChatWriteTests extends PostgresTest {
 
     @Test
     void unknownMemberRollsBackGroup() throws Exception {
-        createGroup(Long.MAX_VALUE).andExpect(status().isBadRequest());
+        createGroup(Long.MAX_VALUE).andExpect(HttpProblemTests.problem(400, "invalid_request"));
         assertNoChat();
     }
 
@@ -92,7 +92,7 @@ class ChatWriteTests extends PostgresTest {
     void membershipInsertFailureRollsBackGroup() throws Exception {
         db.execute("ALTER TABLE chat_user ADD CONSTRAINT reject_member CHECK (user_id <> " + member.getId() + ")");
         try {
-            createGroup(member.getId()).andExpect(status().isInternalServerError());
+            createGroup(member.getId()).andExpect(HttpProblemTests.problem(500, "internal_error"));
             assertNoChat();
         } finally {
             db.execute("ALTER TABLE chat_user DROP CONSTRAINT reject_member");
@@ -145,9 +145,9 @@ class ChatWriteTests extends PostgresTest {
         assertThat(timestamp).isNotNull();
 
         mvc.perform(post(path).with(user(owner)).contentType(APPLICATION_JSON).content(body.toString()))
-                .andExpect(status().isBadRequest());
+                .andExpect(HttpProblemTests.problem(400, "invalid_request"));
         mvc.perform(put(edit).with(user(owner)).contentType(APPLICATION_JSON).content(body.toString()))
-                .andExpect(status().isBadRequest());
+                .andExpect(HttpProblemTests.problem(400, "invalid_request"));
         assertThat(send(chat, body)).singleElement().satisfies(frame -> {
             assertThat(frame.destination()).isEqualTo(queue(owner));
             assertThat(frame.payload().required("error").asText()).isEqualTo("Ошибка валидации");

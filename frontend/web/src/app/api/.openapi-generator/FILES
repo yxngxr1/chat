@@ -9,6 +9,8 @@ configuration.ts
 encoder.ts
 git_push.sh
 index.ts
+model/accessDenied.ts
+model/authenticationRequired.ts
 model/chatCreateRequest.ts
 model/chatDTO.ts
 model/chatUpdateRequest.ts
@@ -16,12 +18,16 @@ model/chatUserCreateRequest.ts
 model/chatUserCreateResponse.ts
 model/chatUserDeleteRequest.ts
 model/chatUserDeleteResponse.ts
+model/internalError.ts
+model/invalidCredentials.ts
+model/invalidRequest.ts
 model/loginRequest.ts
 model/loginResponse.ts
 model/messageCreateRequest.ts
 model/messageDTO.ts
 model/messageUpdateRequest.ts
 model/models.ts
+model/notFound.ts
 model/userCreateRequest.ts
 model/userDTO.ts
 model/userUpdateRequest.ts

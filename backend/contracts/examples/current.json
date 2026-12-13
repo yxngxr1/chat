@@ -1,79 +1,233 @@
 {
   "login": [
-    {"body":{"username":"alice","password":"example-only"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+    {"body":{"username":"alice","password":"example-only"},"responses":{
+      "200":{"accessToken":"test-access","refreshToken":"test-refresh"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/invalid_credentials","title":"Неверное имя пользователя или пароль","status":403,"code":"invalid_credentials"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "refreshToken": [
-    {"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+    {"responses":{
+      "200":{"accessToken":"test-access","refreshToken":"test-refresh"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getAllChatsByUser": [
-    {"responses":{"200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}]}}
+    {"responses":{
+      "200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "createChat": [
-    {"body":{"chatType":"SELF","userIds":[]},"responses":{"200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}}}
+    {"body":{"chatType":"SELF","userIds":[]},"responses":{
+      "200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getAllChats": [
-    {"responses":{"200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}]}}
+    {"responses":{
+      "200":[{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "deleteChat": [
-    {"params":{"chatId":7},"responses":{"200":null}}
+    {"params":{"chatId":7},"responses":{
+      "200":null,
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getChatById": [
-    {"params":{"chatId":7},"responses":{"200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"}}}
+    {"params":{"chatId":7},"responses":{
+      "200":{"id":7,"name":"alice","description":null,"creatorId":1,"type":"SELF","createdAt":"2026-12-13T10:00:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "updateChat": [
-    {"params":{"chatId":8},"body":{"name":"Team"},"responses":{"200":{"id":8,"name":"Team","description":"Keep","creatorId":1,"type":"GROUP","createdAt":"2026-12-13T10:00:00"}}},
+    {"params":{"chatId":8},"body":{"name":"Team"},"responses":{
+      "200":{"id":8,"name":"Team","description":"Keep","creatorId":1,"type":"GROUP","createdAt":"2026-12-13T10:00:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }},
     {"params":{"chatId":8},"body":{"description":null},"responses":{"200":{"id":8,"name":"Team","description":null,"creatorId":1,"type":"GROUP","createdAt":"2026-12-13T10:00:00"}}}
   ],
   "joinUserInChat": [
-    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{"200":{"chatId":8,"userIds":[2]}}}
+    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{
+      "200":{"chatId":8,"userIds":[2]},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "leaveUserFromChat": [
-    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{"200":{"chatId":8,"userIds":[2]}}}
+    {"params":{"chatId":8},"body":{"userIds":[2]},"responses":{
+      "200":{"chatId":8,"userIds":[2]},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getMessagesBefore": [
-    {"params":{"chatId":7,"localDateTime":"2026-12-13T10:03:00.123456","size":10},"responses":{"200":[]}}
+    {"params":{"chatId":7,"localDateTime":"2026-12-13T10:03:00.123456","size":10},"responses":{
+      "200":[],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "sendMessage": [
-    {"params":{"chatId":7},"body":{"content":"Привет"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}}}
+    {"params":{"chatId":7},"body":{"content":"Привет"},"responses":{
+      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getAllMessagesByChatId": [
-    {"params":{"chatId":7},"responses":{"200":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}]}}
+    {"params":{"chatId":7},"responses":{
+      "200":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456","updateAt":null}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "deleteMessage": [
-    {"params":{"chatId":7,"msgId":42},"responses":{"200":null}}
+    {"params":{"chatId":7,"msgId":42},"responses":{
+      "200":null,
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "updateMessage": [
-    {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}},
+    {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{
+      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }},
     {"params":{"chatId":7,"msgId":42},"body":{"content":"  Привет!  "},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"  Привет!  ","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}}
   ],
   "getAllUsers": [
-    {"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+    {"responses":{
+      "200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "createUser": [
-    {"body":{"username":"alice","password":"example-only","email":"alice@example.test"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+    {"body":{"username":"alice","password":"example-only","email":"alice@example.test"},"responses":{
+      "200":{"accessToken":"test-access","refreshToken":"test-refresh"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "updateUser": [
-    {"body":{"username":"bob"},"responses":{"200":{"accessToken":"test-access","refreshToken":"test-refresh"}}}
+    {"body":{"username":"bob"},"responses":{
+      "200":{"accessToken":"test-access","refreshToken":"test-refresh"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getUsersByChatId": [
-    {"params":{"chatId":7},"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+    {"params":{"chatId":7},"responses":{
+      "200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "deleteUser_1": [
-    {"responses":{"200":null}}
+    {"responses":{
+      "200":null,
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getMe": [
-    {"responses":{"200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}}}
+    {"responses":{
+      "200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getUserRoles": [
-    {"responses":{"200":["ROLE_USER"]}}
+    {"responses":{
+      "200":["ROLE_USER"],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "searchUsers": [
-    {"params":{"query":"ali"},"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}
+    {"params":{"query":"ali"},"responses":{
+      "200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}],
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "deleteUser": [
-    {"params":{"userId":1},"responses":{"200":null}}
+    {"params":{"userId":1},"responses":{
+      "200":null,
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ],
   "getUserById": [
-    {"params":{"userId":1},"responses":{"200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}}}
+    {"params":{"userId":1},"responses":{
+      "200":{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
   ]
 }

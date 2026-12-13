@@ -19,6 +19,7 @@ import { SidenavService } from '../../services/sidenav.service';
 @Component({
   selector: 'app-chat-page',
   standalone: true,
+  providers: [ChatService],
   imports: [
     RouterOutlet,
     MatSidenavModule,

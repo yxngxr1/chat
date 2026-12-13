@@ -1,3 +1,4 @@
+import { httpError, localErrorOptions } from '../../services/http-errors';
 import { CommonModule, DatePipe } from '@angular/common';
 import { Component, Inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -55,14 +56,14 @@ export class ChatDetailsDialogComponent {
     };
     this.isSaving = true;
 
-    this.api.apiService.updateChat(this.chat.id, updateRequest).subscribe({
+    this.api.apiService.updateChat(this.chat.id, updateRequest, 'body', false, localErrorOptions()).subscribe({
       next: (updatedChat) => {
         this.isSaving = false;
         this.dialogRef.close(updatedChat);
       },
       error: (error) => {
         this.isSaving = false;
-        this.errorMessage = error.error;
+        this.errorMessage = httpError(error).message;
         // console.error('Ошибка обновления чата:', error);
       }
     });

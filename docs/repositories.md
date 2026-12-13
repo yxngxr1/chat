@@ -29,6 +29,18 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 
 **Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. В снимок и Angular-клиент попадают 25 операций обычного профиля. Два метода генерации демоданных доступны только в `dev`. Команда `make contracts-update` из корня обновляет оба артефакта. [Экспорт из Spring](../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) · [Генерация и проверка](operations/delivery.md#проверка-контрактов)
 
+Ошибки Chat на 400, 401, 403, 404 и 500 используют [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) и `application/problem+json`. Поле `type` имеет вид `/problems/<code>`, `status` совпадает с HTTP, `title` содержит безопасный заголовок. Клиент проверяет тип и статус, затем выбирает действие по `code`. [Каталог Chat](../backend/chat/src/main/java/com/ssau/chat/exceptions/HttpProblem.java) · [Схемы Springdoc](../backend/chat/src/main/java/com/ssau/chat/exceptions/ProblemOpenApi.java) · [Разбор в Angular](../frontend/web/src/app/services/http-errors.ts)
+
+| HTTP | Код | Значение |
+|---|---|---|
+| 400 | `invalid_request` | Ошибка запроса или проверки данных |
+| 401 | `authentication_required` | Требуется действительный токен, заголовок `WWW-Authenticate: Bearer` |
+| 403 | `invalid_credentials` или `access_denied` | Неверное имя или пароль при входе либо недостаточно прав |
+| 404 | `not_found` | Нет ресурса или маршрута |
+| 500 | `internal_error` | Ошибка сервера без технических подробностей |
+
+Успешные удаления чата, сообщения, пользователя и собственного аккаунта возвращают 200 без тела. Проектные подтверждения доставки и прочтения возвращают 204 без тела. В проекте 409 `client_message_id_conflict` относится к отправке, 410 `resync_required` — к догрузке. Эти операции проверяются на примерах.
+
 Angular использует клиент из `frontend/web/src/app/api/`. Для повторной генерации нужен общий снимок. [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
 
 **План.** [HTTP-команды и догрузка](../backend/contracts/planned/openapi.yaml) и [кадры WSS](../backend/contracts/asyncapi.yaml) описывают будущие операции. Они проверяются на примерах отдельно от генерации действующего клиента. Подключение проверки к PR и сравнение с `main` входят в [CI-01](backlog/delivery/CI-01.md).
