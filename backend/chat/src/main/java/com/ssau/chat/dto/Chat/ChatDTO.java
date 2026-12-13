@@ -5,9 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+import static com.ssau.chat.dto.ApiFormats.UTC_DATE_TIME;
 
 @Data
 @NoArgsConstructor
@@ -35,7 +35,7 @@ public class ChatDTO {
     @Schema(description = "Тип чата")
     private ChatType type;
 
-    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
-            description = "Дата и время создания чата", example = "2025-03-20T14:30:00")
-    private LocalDateTime createdAt;
+    @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время создания чата в UTC (Z), до шести знаков дробной части секунды", example = "2025-03-20T14:30:00Z")
+    private Instant createdAt;
 }

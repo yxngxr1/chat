@@ -25,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -33,6 +32,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ChatService {
+
+    private final ChatTime time;
 
     private final ChatAccessPolicy accessPolicy;
 
@@ -135,7 +136,7 @@ public class ChatService {
 
         ChatEntity chat = ChatEntity.builder()
                 .name(chatName)
-                .createdAt(LocalDateTime.now())
+                .createdAt(time.now())
                 .creator(creator)
                 .type(chatCreateRequest.getChatType())
                 .build();
@@ -158,7 +159,7 @@ public class ChatService {
         List<ChatUserEntity> newUsers = new ArrayList<>();
         for (UserEntity user : users) {
             if (!existingUserIds.contains(user.getId())) {
-                newUsers.add(new ChatUserEntity(chat, user));
+                newUsers.add(new ChatUserEntity(chat, user, time.now()));
             }
         }
 
@@ -184,16 +185,9 @@ public class ChatService {
             throw new IllegalArgumentException("Some user IDs are invalid");
         }
 
-        Set<Long> existingUserIds = chatUserRepository.findByChatId(chat.getId()).stream()
-                .map(chatUser -> chatUser.getId().getUserId())
-                .collect(Collectors.toSet());
-
-        List<ChatUserEntity> delUsers = new ArrayList<>();
-        for (UserEntity user : users) {
-            if (existingUserIds.contains(user.getId())) {
-                delUsers.add(new ChatUserEntity(chat, user));
-            }
-        }
+        List<ChatUserEntity> delUsers = chatUserRepository.findByChatId(chat.getId()).stream()
+                .filter(member -> userIds.contains(member.getId().getUserId()))
+                .toList();
 
         String delUsersS = delUsers.stream()
                 .map(chatUserEntity -> chatUserEntity.getId().getUserId())

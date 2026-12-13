@@ -66,7 +66,7 @@ class OpenApiExportTest extends PostgresTest {
 
         // Capture actual JSON for schema validation, including null vs omitted fields.
         var samples = json.createObjectNode();
-        var owner = users.save(UserEntity.builder().username("owner").email("owner@example.test")
+        var owner = users.save(UserEntity.builder().createdAt(FIXTURE_TIME).username("owner").email("owner@example.test")
                 .password("unused").role(Role.ROLE_USER).build());
         var auth = user(owner);
         samples.set("getMe", request(get("/api/users/me").with(auth)));
@@ -87,8 +87,11 @@ class OpenApiExportTest extends PostgresTest {
         var sent = request(post(path, chatId).with(auth).content("{\"content\":\"first\"}"));
         assertThat(sent.required("updateAt").isNull()).isTrue();
         samples.set("sendMessage", sent);
-        samples.set("getMessagesBefore", request(get(path, chatId).with(auth)
-                .param("localDateTime", sent.required("sentAt").textValue())));
+        assertThat(request(get(path, chatId).with(auth)
+                .param("localDateTime", sent.required("sentAt").textValue())).isEmpty()).isTrue();
+        var history = request(get(path, chatId).with(auth));
+        assertThat(history.get(0)).isEqualTo(sent);
+        samples.set("getMessagesBefore", history);
         var edited = request(put(path + "/msg/{id}", chatId, sent.required("id").asLong())
                 .with(auth).content("{\"content\":\"second\"}"));
         assertThat(edited.required("updateAt").isTextual()).isTrue();

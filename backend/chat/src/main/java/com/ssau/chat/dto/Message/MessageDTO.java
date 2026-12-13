@@ -4,9 +4,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+import static com.ssau.chat.dto.ApiFormats.UTC_DATE_TIME;
 
 @Data
 @NoArgsConstructor
@@ -30,12 +30,12 @@ public class MessageDTO {
     @Schema(description = "Текст сообщения", example = "Привет, как дела?")
     private String content; // Текст сообщения
 
-    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
-            description = "Дата и время отправки сообщения", example = "2025-03-20T14:30:00")
-    private LocalDateTime sentAt; // Время отправки
+    @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время отправки сообщения в UTC (Z), до шести знаков дробной части секунды", example = "2025-03-20T14:30:00Z")
+    private Instant sentAt; // Время отправки
 
-    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
-            types = {"string", "null"}, description = "Дата и время изменения сообщения", example = "2025-03-20T14:30:00")
-    private LocalDateTime updateAt; // Время последнего изменения
+    @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            types = {"string", "null"}, description = "Дата и время изменения сообщения в UTC (Z), до шести знаков дробной части секунды", example = "2025-03-20T14:30:00Z")
+    private Instant updateAt; // Время последнего изменения
 }
 

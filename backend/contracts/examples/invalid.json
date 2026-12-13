@@ -23,7 +23,7 @@
         "chatId": 7,
         "senderId": 1,
         "content": "Привет",
-        "sentAt": "2026-12-13T10:03:00.123456Z",
+        "sentAt": "2026-12-13T10:03:00.123456",
         "updateAt": null
       }
     ],
@@ -75,7 +75,7 @@
           "chatId": 7,
           "senderId": 1,
           "content": "Привет",
-          "sentAt": "2026-12-13T10:03:00.123456",
+          "sentAt": "2026-12-13T10:03:00.123456Z",
           "updateAt": null,
           "version": 1,
           "createdPosition": 121

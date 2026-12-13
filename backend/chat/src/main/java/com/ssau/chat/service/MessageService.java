@@ -12,13 +12,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Transactional
 @Service
 @RequiredArgsConstructor
 public class MessageService {
+
+    private final ChatTime time;
 
     private final ChatAccessPolicy accessPolicy;
     private final ChatServiceHelper chatServiceHelper;
@@ -29,6 +31,7 @@ public class MessageService {
         MessageEntity message = MessageEntity.builder()
                 .chat(chatServiceHelper.findChatById(chatId))
                 .sender(actor)
+                .sentAt(time.now())
                 .content(new MessageContent(content).value())
                 .build();
         return MessageMapper.toDto(messageRepository.save(message));
@@ -37,7 +40,7 @@ public class MessageService {
     public MessageDTO updateMessage(Long chatId, Long msgId, MessageUpdateRequest request, UserEntity actor) {
         MessageEntity message = accessPolicy.requireOwnMessage(chatId, msgId, actor.getId());
         message.setContent(new MessageContent(request.getContent()).value());
-        message.setUpdatedAt(LocalDateTime.now());
+        message.setUpdatedAt(time.now());
         return MessageMapper.toDto(message);
     }
 
@@ -50,9 +53,11 @@ public class MessageService {
         return messageRepository.findByChatId(chatId).stream().map(MessageMapper::toDto).toList();
     }
 
-    public List<MessageDTO> getMessagesBefore(Long chatId, LocalDateTime lastSentAt, int size, UserEntity actor) {
+    public List<MessageDTO> getMessagesBefore(Long chatId, Instant before, int size, UserEntity actor) {
         accessPolicy.requireMember(chatId, actor.getId());
-        LocalDateTime before = lastSentAt != null ? lastSentAt : LocalDateTime.now();
-        return messageRepository.findMessagesUMOM(chatId, before, size).stream().map(MessageMapper::toDto).toList();
+        var page = before == null
+                ? messageRepository.findLatest(chatId, size)
+                : messageRepository.findBefore(chatId, before, size);
+        return page.stream().map(MessageMapper::toDto).toList();
     }
 }

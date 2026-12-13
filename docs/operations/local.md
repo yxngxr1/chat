@@ -16,10 +16,25 @@ Compose включает профиль `dev` и передаёт перемен
 
 Стартовый пользователь получает роль `ROLE_USER` даже с логином `admin`. Переменная `CHAT_DEMO_GENERATOR_PASSWORD` задаёт пароль для массово создаваемых пользователей. Для вызова генератора нужна роль `ROLE_ADMIN`.
 
-Для нового тома Compose использует PostgreSQL 17.9. Имя проекта по умолчанию — `vtelegramme`, имя тома — `vtelegramme_chat-data`. При переезде передайте прежнее имя проекта через `docker compose -p <имя>` или `COMPOSE_PROJECT_NAME` и используйте прежние настройки окружения. До запуска сравните поле `volumes.chat-data.name` из `docker compose config --format json` с именем существующего тома. Сверьте major-версию PostgreSQL и путь к данным. После запуска проверьте чтение прежней записи.
+Compose использует PostgreSQL 17.9. По умолчанию проект называется `vtelegramme`, том — `vtelegramme_chat-data`. На пустой БД [Flyway создаёт схему V1](../../backend/chat/src/main/resources/db/migration/V1__init.sql), затем Hibernate проверяет её. При повторном запуске используйте тот же проект и файл окружения. Непустую схему без истории Flyway сервис отвергнет.
+
+### Переход со старой локальной БД
+
+Сохраните прежний том, версию приложения и файл окружения для отката. Даты в старой схеме записаны без зоны. Перенос данных требует подтверждения исходной зоны и отдельной миграции. Не включайте автоматический baseline и не очищайте том.
+
+1. Выйдите из прежней сессии, закройте вкладки. Освободите порты 5432, 8080 и 4200, остановив прежний проект командой `docker compose stop` в его каталоге.
+2. Создайте отдельный `db01.env` из `.env.example`. Задайте новые пароль БД и случайный `JWT_SECRET_KEY` (например, получите ключ через `openssl rand -hex 32`). Переменные оболочки имеют приоритет над файлом, поэтому запускайте в среде без прежних значений. Токены прежней базы не должны открывать аккаунт с тем же логином.
+3. Для этого запуска укажите `export COMPOSE_PROJECT_NAME=chat-db01 COMPOSE_ENV_FILES=db01.env` в отдельном терминале. Проверьте имя тома перед запуском. Если `chat-db01_chat-data` уже занят, выберите свободное имя проекта. При чистой установке достаточно обычного `.env` и свободного тома по умолчанию.
 
 ```sh
 docker compose config --quiet
+docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"]["chat-data"]["name"])'
+docker volume ls --format '{{.Name}}'
+```
+
+После сверки запустите весь проект и войдите заново. На чистой БД сначала зарегистрируйтесь, если нет стартового пользователя.
+
+```sh
 docker compose up -d --build
 docker compose ps
 docker compose exec chat_db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -32,11 +47,11 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 | Java API | `http://localhost:8080/swagger-ui/index.html` открывает Swagger UI, `/v3/api-docs` отдаёт JSON. |
 | PostgreSQL | Порт 5432 опубликован на хосте. `pg_isready` сообщает о приёме подключений. Compose запускает Java после успешной проверки готовности PostgreSQL. |
 
-Для остановки используйте `docker compose down`. Именованный том `chat-data` сохраняет историю. Для диагностики старта сначала откройте `docker compose logs chat_db chat-service`. [Наблюдаемость](observability.md)
+Для остановки используйте `docker compose down`. Для отката выйдите из новой сессии, остановите новый проект и в прежнем окружении запустите обе прежние версии с их томом и ключом JWT. Данные разных томов автоматически не объединяются. Именованный том `chat-data` сохраняет историю. Для диагностики старта сначала откройте `docker compose logs chat_db chat-service`. [Наблюдаемость](observability.md)
 
 ## Только API или интерфейс
 
-- **Бэкенд.** Из `backend/chat/` с JDK 21 и доступной PostgreSQL создайте локальный `.env` по [образцу](../../backend/chat/.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
+- **Бэкенд.** Из `backend/chat/` с JDK 21 и пустой либо управляемой Flyway PostgreSQL создайте локальный `.env` по [образцу](../../backend/chat/.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
 - **Angular.** Из `frontend/web/` с Node.js 22 и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](../../frontend/web/package.json) · [Адрес API](../../frontend/web/src/environment.ts)
 
 ### Демоданные
@@ -45,7 +60,7 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Весь проект · локальный k3d
 
-Команда `make local-up` из корня `chat` собирает образы Chat и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. При переносе прежнего стенда команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
+Старый PVC со схемой Hibernate оставьте прежнему релизу. Для V1 используйте чистый стенд с отдельными PVC и Secret. Команда `make local-up` из корня `chat` собирает образы Chat и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. При переносе прежнего стенда команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
 
 Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня `chat` выполните:
 

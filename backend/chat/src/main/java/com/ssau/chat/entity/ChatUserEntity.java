@@ -3,7 +3,7 @@ package com.ssau.chat.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Objects;
 
 @Entity
@@ -27,18 +27,14 @@ public class ChatUserEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity user;
 
-    @Column(name = "joined_at", nullable = false, updatable = false, columnDefinition = "TIMESTAMP")
-    private LocalDateTime joinedAt;
+    @Column(name = "joined_at", nullable = false, updatable = false)
+    private Instant joinedAt;
 
-    @PrePersist
-    protected void onCreate() {
-        this.joinedAt = LocalDateTime.now();
-    }
-
-    public ChatUserEntity(ChatEntity chat, UserEntity user) {
+    public ChatUserEntity(ChatEntity chat, UserEntity user, Instant joinedAt) {
         this.id = new ChatUserId(chat.getId(), user.getId());
         this.chat = chat;
         this.user = user;
+        this.joinedAt = joinedAt;
     }
 
     @Override

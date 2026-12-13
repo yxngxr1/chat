@@ -772,7 +772,7 @@ export class DefaultService extends BaseService {
      * Порционная выдача сообщений чата
      * Возвращает сообщения указанного чата по указанному времени
      * @param chatId 
-     * @param localDateTime 
+     * @param localDateTime Исключающая граница в UTC. Передайте sentAt последнего сообщения страницы без изменений.
      * @param size 
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.

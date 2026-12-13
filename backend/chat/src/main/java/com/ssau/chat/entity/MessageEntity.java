@@ -2,7 +2,7 @@ package com.ssau.chat.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "message",
@@ -34,14 +34,10 @@ public class MessageEntity {
     private String content; // Текст сообщения
 
     @Column(name = "sent_at", nullable = false, updatable = false)
-    private LocalDateTime sentAt;
+    private Instant sentAt;
 
     @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
+    private Instant updatedAt;
 
-    @PrePersist
-    protected void onCreate() {
-        this.sentAt = LocalDateTime.now();
-    }
 }
 

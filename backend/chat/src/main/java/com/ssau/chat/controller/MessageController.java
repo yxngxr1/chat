@@ -2,7 +2,6 @@ package com.ssau.chat.controller;
 
 import com.ssau.chat.dto.Message.*;
 import com.ssau.chat.entity.UserEntity;
-import com.ssau.chat.service.ChatService;
 import com.ssau.chat.service.MessageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,22 +10,16 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.messaging.handler.annotation.MessageMapping;
-import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.sql.Timestamp;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
-import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+import static com.ssau.chat.dto.ApiFormats.UTC_DATE_TIME;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/messages")
 @RequiredArgsConstructor
@@ -36,8 +29,6 @@ import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
 public class MessageController {
 
     private final MessageService messageService;
-
-    // TODO сделать отправку и прием сообщений по websocket
 
     @Operation(summary = "Отправка сообщения", description = "Отправляет новое сообщение в чат")
     @PostMapping("/chat/{chatId}")
@@ -70,16 +61,22 @@ public class MessageController {
     @GetMapping("/chat/{chatId}")
     public List<MessageDTO> getMessagesBefore(
             @PathVariable Long chatId,
-            @Parameter(schema = @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME))
-            @RequestParam(required = false) LocalDateTime localDateTime,
+            @Parameter(description = "Исключающая граница в UTC. Передайте sentAt последнего сообщения страницы без изменений.",
+                    schema = @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME))
+            @RequestParam(required = false) String localDateTime,
             @RequestParam(defaultValue = "100") int size,
             @AuthenticationPrincipal UserEntity userDetails) {
-        if (localDateTime == null) {
-            localDateTime = LocalDateTime.now();
-//            long unixSeconds = localDateTime.atZone(ZoneId.systemDefault()).toEpochSecond();
-//            log.info("Unix timestamp (сек): {}", unixSeconds);
+        return messageService.getMessagesBefore(chatId, parseCursor(localDateTime), size, userDetails);
+    }
+
+    private static Instant parseCursor(String value) {
+        if (value == null) return null;
+        if (!value.matches(UTC_DATE_TIME)) throw new IllegalArgumentException("Invalid UTC cursor");
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("Invalid UTC cursor", ex);
         }
-        return messageService.getMessagesBefore(chatId, localDateTime, size, userDetails);
     }
 
     @Operation(summary = "Удаление сообщения", description = "Удаляет сообщение из чата")

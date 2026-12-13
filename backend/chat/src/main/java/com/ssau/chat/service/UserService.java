@@ -17,13 +17,14 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class UserService implements UserDetailsService {
+
+    private final ChatTime time;
 
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
@@ -49,7 +50,7 @@ public class UserService implements UserDetailsService {
                 .email(userCreateRequest.getEmail())
                 .role(Role.ROLE_USER)
                 .password(passwordEncoder.encode(userCreateRequest.getPassword()))
-                .createdAt(LocalDateTime.now())
+                .createdAt(time.now())
                 .build();
 
         UserEntity savedUser = userRepository.save(userEntity);
