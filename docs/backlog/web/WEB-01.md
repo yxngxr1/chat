@@ -1,6 +1,6 @@
 # WEB-01 · Переключить отправку и восстановление клиента на HTTP и WSS
 
-**Оценка исполнения** — 7 ч. Окно исполнения и ревью — в [календаре Q4](../../roadmap/2026-Q4.md). Ревью и решение о приёмке — владелец проекта.
+**Оценка исполнения** — 8 ч. Окно исполнения и ревью — в [календаре Q4](../../roadmap/2026-Q4.md). Ревью и решение о приёмке — владелец проекта.
 
 ## Зачем
 
@@ -10,7 +10,7 @@
 
 В `frontend/` сделать один сервис /ws/events для всех чатов, отправку через MSG-01 и объединение истории и событий по ID, версии и курсору.
 
-**Точки входа.** [Angular ChatDialog](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](https://github.com/yxngxr1/chat-web/blob/e101b63bfa1522454c9218ee9cf975e7ab5df991/src/app/services/WebSocket.service.ts) · [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](../../../backend/contracts/openapi.json) · [карта контрактов](../../repositories.md)
+**Точки входа.** [Angular ChatDialog](../../../frontend/web/src/app/components/chat-dialog/chat-dialog.component.ts) · [WebSocketService](../../../frontend/web/src/app/services/WebSocket.service.ts) · [MessageService](../../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) · [STOMP-обработчик](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) · [путь сообщения](../../architecture/messaging.md) · [снимок HTTP](../../../backend/contracts/openapi.json) · [карта контрактов](../../repositories.md)
 
 ## Границы
 
@@ -22,7 +22,8 @@
 
 ## Работы и артефакты
 
-- [ ] В chat-dialog и chat-page разделить pending, commit и входящее событие. После ready подписки догрузить изменения от сохранённой позиции, затем согласовать буфер live-событий; поддержать снимок при слишком старом курсоре.
+- [ ] Вынести отправку, загрузку истории и восстановление из компонентов в сервис диалога. Компоненты отображают состояние и передают действия. HTTP и WSS отвечают за обмен данными. Идентификатор повтора и черновик остаются в адаптере MSG-01.
+- [ ] В сервисе состояния диалога различать ожидающую отправку, подтверждение записи и входящее событие. После ready подписки догрузить изменения от сохранённой позиции, затем применить накопленные события. При 410 с `resync_required` запросить снимок, при 403 прекратить чтение.
 - [ ] На reconnect создавать новый WebSocket, повторно получать токен, обрабатывать resync после разрыва Redis, терминировать сокет при logout, ограничить очередь повторов и backoff с jitter.
 - [ ] Оставить управляемое переключение поддерживаемых версий UI. При восстановлении пропущенные правки и tombstone применяются до отображения устаревшей страницы.
 
@@ -32,3 +33,4 @@
 |---|---|---|---|
 | 1 | После потери HTTP-ответа и WebSocket клиент сводит pending, историю и событие в одну строку. | Angular component tests с задержанными ответами и сквозной smoke двумя браузерами. | — |
 | 2 | Другой пользователь на втором поде получает событие, после reconnect старые правки или удалённый текст не появляются. | Сценарии WSS и HTTP со сменой пода, поздней страницей, истёкшим курсором. | — |
+| 3 | Задержанный ответ предыдущего диалога не меняет открытый чат. Дубли событий и поздние страницы не возвращают удалённый текст. | Проверить разные реакции на 410 и 403. Тест сервиса с управляемым порядком ответов по [примерам восстановления](../../../backend/contracts/tools/recovery.mjs) и тест отображения в компоненте. | — |

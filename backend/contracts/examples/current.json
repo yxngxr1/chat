@@ -43,7 +43,8 @@
     {"params":{"chatId":7,"msgId":42},"responses":{"200":null}}
   ],
   "updateMessage": [
-    {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}}
+    {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}},
+    {"params":{"chatId":7,"msgId":42},"body":{"content":"  Привет!  "},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"  Привет!  ","sentAt":"2026-12-13T10:03:00.123456","updateAt":"2026-12-13T10:04:00"}}}
   ],
   "getAllUsers": [
     {"responses":{"200":[{"id":1,"username":"alice","email":"alice@example.test","createdAt":"2026-12-13T10:00:00"}]}}

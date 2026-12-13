@@ -2,9 +2,15 @@
   "current": {
     "MessageCreateRequest": [
       {},
-      {
-        "content": ""
-      }
+      {"content": null},
+      {"content": ""},
+      {"content": "   "}
+    ],
+    "MessageUpdateRequest": [
+      {},
+      {"content": null},
+      {"content": ""},
+      {"content": "   "}
     ],
     "ChatUpdateRequest": [
       {

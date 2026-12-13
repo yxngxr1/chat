@@ -2,6 +2,7 @@ package com.ssau.chat.service;
 
 import com.ssau.chat.dto.Message.MessageDTO;
 import com.ssau.chat.dto.Message.MessageUpdateRequest;
+import com.ssau.chat.entity.MessageContent;
 import com.ssau.chat.entity.MessageEntity;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.mapper.MessageMapper;
@@ -28,14 +29,14 @@ public class MessageService {
         MessageEntity message = MessageEntity.builder()
                 .chat(chatServiceHelper.findChatById(chatId))
                 .sender(actor)
-                .content(content)
+                .content(new MessageContent(content).value())
                 .build();
         return MessageMapper.toDto(messageRepository.save(message));
     }
 
     public MessageDTO updateMessage(Long chatId, Long msgId, MessageUpdateRequest request, UserEntity actor) {
         MessageEntity message = accessPolicy.requireOwnMessage(chatId, msgId, actor.getId());
-        message.setContent(request.getContent());
+        message.setContent(new MessageContent(request.getContent()).value());
         message.setUpdatedAt(LocalDateTime.now());
         return MessageMapper.toDto(message);
     }
