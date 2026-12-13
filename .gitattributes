@@ -3,4 +3,5 @@
 *.jar binary
 
 /frontend/web/package-lock.json linguist-generated=true
+/backend/contracts/package-lock.json linguist-generated=true
 /frontend/web/src/app/api/** linguist-generated=true

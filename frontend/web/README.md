@@ -2,10 +2,15 @@
 
 ## Генерация HTTP-клиента
 
-Из `frontend/web/` запустите OpenAPI Generator CLI версии 7.12.0 с [общим снимком OpenAPI](../../backend/contracts/openapi.json).
+Для обычной сборки из `frontend/web/` выполните `npm ci` и `npm run build` на Node.js 22. Клиент хранится в Git. Запускать Spring для сборки Angular не требуется.
 
-```bash
-openapi-generator-cli generate -i ../../backend/contracts/openapi.json -g typescript-angular -o src/app/api
+После изменения контроллеров или DTO запустите обе команды из **корня репозитория**. Понадобятся Docker, JDK 21, Node.js 22 и npm.
+
+```sh
+make contracts-update
+make contracts-check
 ```
 
-Версия генератора закреплена в [openapitools.json](openapitools.json). Для генерации из снимка запускать Spring не требуется.
+Первая команда перезаписывает [снимок](../../backend/contracts/openapi.json) и **весь** каталог `src/app/api/`, включая устаревшие файлы. Сохраняйте ручной код вне этого каталога. Вторая команда сверяет результат, проверяет примеры и собирает Angular во временной копии. Добавьте изменения снимка и клиента в один PR.
+
+[Версия генератора](openapitools.json) · [Подготовка окружения и диагностика](../../docs/operations/delivery.md#проверка-контрактов)

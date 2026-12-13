@@ -13,7 +13,7 @@ public class ChatUpdateRequest {
     @Setter
     private String name;
 
-    @Schema(description = "Новое описание чата", example = "Чат для обсуждения актуальных вопросов")
+    @Schema(types = {"string", "null"}, description = "Без поля описание сохраняется, null очищает описание", example = "Чат для обсуждения актуальных вопросов")
     private String description;
 
     @Getter(AccessLevel.NONE)

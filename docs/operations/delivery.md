@@ -9,9 +9,29 @@
 | Angular | Из `frontend/web/` выполнить `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. В исходниках 13 файлов `*.spec.ts`, большинство проверяют создание компонента. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](../../frontend/web/package.json) · [Конфигурация](../../frontend/web/angular.json) · [Dockerfile](../../frontend/web/Dockerfile) |
 | Состав версии | Оба Docker-контекста находятся в одном дереве. Локальный k3d маркирует оба образа полным SHA текущего коммита. [Версии](../repositories.md) |
 
+### Проверка контрактов
+
+Из корня репозитория нужны Git, Make, curl, JDK 21, Docker, Node.js 22 и npm. При первом запуске потребуются Maven Central, npm и образы Testcontainers и PostgreSQL 17.9. Локальные `.env`, уже запущенная БД и свободный порт 8080 не требуются. [Тест экспорта](../../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) запускает Spring без `dev`, обращается к Springdoc через MockMvc и использует отдельный контейнер БД.
+
+| Когда | Команда из корня | Результат |
+|---|---|---|
+| Изменили контроллер или DTO | `make contracts-update` | Обновляет [снимок](../../backend/contracts/openapi.json) и целиком заменяет [сгенерированный клиент](../../frontend/web/src/app/api). Проверьте diff обоих каталогов. |
+| Перед PR | `make contracts-check` | Повторяет экспорт и генерацию, сверяет файлы, валидирует схемы и примеры, собирает Angular со свежим клиентом во временной копии. Рабочие исходники не перезаписывает. |
+| Отлаживаете примеры после установки зависимостей | `npm test --prefix backend/contracts` | Запускает [валидатор](../../backend/contracts/tools/validate.mjs) без Docker, повторного экспорта и сборки. |
+
+Версия Generator указана в [openapitools.json](../../frontend/web/openapitools.json), SHA-256 JAR проверяет [скрипт генерации](../../backend/contracts/tools/generate.mjs). При обновлении версии сверяйте контрольную сумму нового артефакта. Временные файлы лежат в `backend/chat/build/contracts/` и `backend/contracts/build/`. На macOS скрипт распознаёт активный контекст Colima. Если Testcontainers не видит Docker, проверьте `docker context show`, `docker info` и значение `DOCKER_HOST`.
+
+В [примерах](../../backend/contracts/examples) ключи HTTP-запросов соответствуют `operationId`. Поле `responses` содержит тело для каждого статуса, `null` в этой таблице означает отсутствие тела. В примерах WSS ключ соответствует имени сообщения AsyncAPI. Добавляйте примеры вместе с операцией. Для проверки отказа в тестовой копии уберите `eventId` из `MessageChanged.required` в [AsyncAPI](../../backend/contracts/asyncapi.yaml) и выполните `make contracts-check`. Ожидается ошибка `messageChanged without eventId`.
+
 ## План
 
 Kotlin вводить постепенно. Для Spring Cloud Gateway достаточно отдельного приложения со starter и конфигурацией маршрутов.
+
+### Совместимость API
+
+Пока нет реальных пользователей, несовместимое изменение API можно согласовать в одном PR с обновлением клиента. [CI-01](../backlog/delivery/CI-01.md) покажет отличия от `main` как предупреждение. Ошибки схем, примеров, генерации и сборки, устаревший снимок или клиент блокируют PR.
+
+Начиная с первого выпуска в production проверяем на test обе комбинации версий. При обновлении сервера проверяем открытую вкладку с прежним клиентом. При откате проверяем новый клиент с предыдущим сервером. Если совместимость на время обновления и отката не подтверждена, выпуск приостанавливаем. [Сценарии обновления и отката](coverage.md#нагрузка-обрывы-отказ-и-восстановление)
 
 ## Путь релиза
 

@@ -5,6 +5,8 @@ import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.service.ChatService;
 import com.ssau.chat.service.MessageService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,6 +23,8 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+
+import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
 
 @Slf4j
 @RestController
@@ -66,6 +70,7 @@ public class MessageController {
     @GetMapping("/chat/{chatId}")
     public List<MessageDTO> getMessagesBefore(
             @PathVariable Long chatId,
+            @Parameter(schema = @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME))
             @RequestParam(required = false) LocalDateTime localDateTime,
             @RequestParam(defaultValue = "100") int size,
             @AuthenticationPrincipal UserEntity userDetails) {

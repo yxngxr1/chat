@@ -7,6 +7,8 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -21,8 +23,8 @@ public class ChatDTO {
     @Schema(description = "Название чата", example = "Общий чат")
     private String name;
 
-    @NotBlank
-    @Schema(description = "Описание чата", example = "Чат для обсуждения общих вопросов")
+    @Schema(types = {"string", "null"}, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Описание чата", example = "Чат для обсуждения общих вопросов")
     private String description;
 
     @NotBlank
@@ -33,7 +35,7 @@ public class ChatDTO {
     @Schema(description = "Тип чата")
     private ChatType type;
 
-    @NotBlank
-    @Schema(description = "Дата и время создания чата", example = "2025-03-20T14:30:00")
+    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время создания чата", example = "2025-03-20T14:30:00")
     private LocalDateTime createdAt;
 }

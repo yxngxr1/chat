@@ -36,6 +36,6 @@ export interface MessageDTO {
     /**
      * Дата и время изменения сообщения
      */
-    updateAt: string;
+    updateAt: string | null;
 }
 
