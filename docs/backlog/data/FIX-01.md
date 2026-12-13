@@ -22,7 +22,7 @@
 
 ### Основание
 
-В `createChatWithUsers` нет общей транзакции. [Контроллер сообщений](../../../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java) валидирует POST, а PUT передаёт текст напрямую. [STOMP](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) уже вызывает тот же метод отправки, что и REST.
+До FIX-01 в `createChatWithUsers` не было общей транзакции. [Контроллер сообщений](../../../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java) валидировал POST, а PUT передавал текст напрямую. [STOMP](../../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java) уже вызывал тот же метод отправки, что и REST.
 
 ### Техплан v1
 
@@ -34,9 +34,23 @@
 
 13.12.2026 владелец утвердил техплан v1. Отклоняем пустой и пробельный текст, сохраняем допустимый текст без обрезки и оставляем лимит 10 000 единиц UTF-16, как в текущем `@Size` для POST. Переход на подсчёт видимых символов изменил бы лимит для эмодзи. Невалидная правка даст 400, формат успешного ответа прежний.
 
+### Независимое ревью v1
+
+13.12.2026. Ревью выявило риск ошибки сериализации `MessageDTO.sentAt` после успешной записи STOMP SEND. Изолированный конвертер [WsConfig](../../../backend/chat/src/main/java/com/ssau/chat/controller/WsConfig.java) действительно выдаёт `MessageConversionException`. В приложении Spring Boot 3.4.4 через `WebSocketMessagingAutoConfiguration` добавляет JSON-конвертер с настроенным `ObjectMapper`.
+
+В [ChatWriteTests](../../../backend/chat/src/test/java/com/ssau/chat/ChatWriteTests.java) с полным контекстом Spring на канал брокера вышли оба сообщения с текстовой датой, в том числе при длине 10 000 единиц UTF-16. При отказе вышла только ошибка отправителю. В приложении сбой не воспроизвёлся, конфигурацию оставили прежней. Проверка охватывает путь от STOMP SEND в обработчике Spring до канала брокера. Сетевую доставку в браузер проверяет [QA-01](../quality/QA-01.md).
+
+### Результат v1
+
+13.12.2026. Согласованный план Q4 сохранён отдельно в `75cd0e7`. Реализация и тесты — `f90d31d`. Посмотреть изменения из корня можно командой `git diff 75cd0e7 f90d31d`.
+
+- [Создание чата](../../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) выполняется в одной транзакции. [MessageContent](../../../backend/chat/src/main/java/com/ssau/chat/entity/MessageContent.java) проверяет текст при создании и правке. [Проверки на PostgreSQL](../../../backend/chat/src/test/java/com/ssau/chat/ChatWriteTests.java) входят в `sh gradlew test` из `backend/chat/`. Прошли все 45 тестов, включая 15 новых.
+- [OpenAPI](../../../backend/contracts/openapi.json), [примеры](../../../backend/contracts/examples) и [Angular-клиент](../../../frontend/web/src/app/api/model/messageUpdateRequest.ts) требуют `content` при правке. Выполнены `make contracts-update` и `make contracts-check`. Прошли 117 положительных и 230 отрицательных проверок, сценарий восстановления и сборка Angular. Сохранились предупреждения о размере начальной загрузки 995,27 кБ при бюджете 500 кБ и о CommonJS в `sockjs-client`.
+- [Тесты формы](../../../frontend/web/src/app/components/edit-message-dialog/edit-message-dialog.component.spec.ts) в Chrome Headless проверяют запрет сохранения и точный текст на границе лимита. Из `frontend/web/` прошли оба теста по команде `npm test -- --watch=false --browsers=ChromeHeadless --include=src/app/components/edit-message-dialog/edit-message-dialog.component.spec.ts`.
+
 ## Приёмка
 
 | № | Критерий приёмки | Как проверить | Подтверждение |
 |---|---|---|---|
-| 1 | При неизвестном участнике получаем 400. После отказа и после искусственного сбоя записи состава нет новых строк в обеих таблицах. | Проверить `chat` и `chat_user` после запроса без внешней транзакции теста. Проверить успешное создание с полным составом. | — |
-| 2 | Один и тот же недопустимый текст отвергают POST, PUT и STOMP SEND. Исходное сообщение и дата правки сохраняются. | Проверить пустое значение, пробелы, 10 000 и 10 001 символ. Для отказов проверить HTTP 400 или ошибку STOMP, отсутствие записи и рассылки сообщения. | — |
+| 1 | При неизвестном участнике получаем 400. После отказа и после искусственного сбоя записи состава нет новых строк в обеих таблицах. | Проверить `chat` и `chat_user` после запроса без внешней транзакции теста. Проверить успешное создание с полным составом. | До исправления оба отказа оставляли по одному чату. В `ChatWriteTests` на PostgreSQL 17.9 после HTTP 400 и после ошибки вставки `chat_user` (тестовый CHECK, HTTP 500) обе таблицы пусты. При успехе сохранены один чат и оба участника. |
+| 2 | Один и тот же недопустимый текст отвергают POST, PUT и STOMP SEND. Исходное сообщение и дата правки сохраняются. | Проверить пустое значение, пробелы, 10 000 и 10 001 символ. Для отказов проверить HTTP 400 или ошибку STOMP, отсутствие записи и рассылки сообщения. | `ChatWriteTests` проверяет пропуск поля, `null`, пустую строку, пробельные символы, границы 10 000 и 10 001 с эмодзи и без них. При отказе получены HTTP 400 и единственная ошибка STOMP отправителю. В БД остались прежние текст и дата. При успехе пробелы по краям сохранились. |
