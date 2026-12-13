@@ -1,35 +1,17 @@
-// auth.interceptor.ts
-import { HttpRequest, HttpHandlerFn, HttpEvent, HttpInterceptorFn } from '@angular/common/http';
-import { Observable, throwError } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { StorageService } from './storage.service';
-import { AuthService } from './auth.service';
+import { chatPath } from './http-errors';
 
-export const authInterceptor: HttpInterceptorFn = (
-  request: HttpRequest<unknown>,
-  next: HttpHandlerFn
-): Observable<HttpEvent<unknown>> => {
-  const storage = inject(StorageService);
-  const token = storage.getItem('accessToken');
+export const authInterceptor: HttpInterceptorFn = (request, next) => {
+  const path = chatPath(request.url);
+  if (!path) return next(request);
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json'
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  const token = inject(StorageService).getItem('accessToken');
+  const publicPost = request.method === 'POST' && (path === '/api/auth/access_token' || path === '/api/users');
+  let headers = request.headers.set('Accept', 'application/json, application/problem+json');
+  if (token && !publicPost && !headers.has('Authorization')) {
+    headers = headers.set('Authorization', 'Bearer ' + token);
   }
-
-  request = request.clone({
-    setHeaders: headers
-  });
-
-  return next(request).pipe(
-    catchError((error) => {
-      return throwError(() => error); 
-    })
-  );
+  return next(request.clone({ headers }));
 };

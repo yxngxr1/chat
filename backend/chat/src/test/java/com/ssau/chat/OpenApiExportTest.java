@@ -2,9 +2,12 @@ package com.ssau.chat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.repository.UserRepository;
+import com.ssau.chat.security.service.JwtService;
+import com.ssau.chat.service.UserService;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -19,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -33,11 +39,22 @@ class OpenApiExportTest extends PostgresTest {
     @Autowired ObjectMapper json;
     @Autowired Environment environment;
     @Autowired UserRepository users;
+    @Autowired JwtService jwt;
+    @MockitoSpyBean UserService userService;
 
     private JsonNode request(MockHttpServletRequestBuilder request) throws Exception {
         byte[] response = mvc.perform(request.contentType(APPLICATION_JSON))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         return json.readTree(response);
+    }
+
+    private void sampleError(ArrayNode errors, String operation, MockHttpServletRequestBuilder request,
+                             int status, String code) throws Exception {
+        var response = mvc.perform(request.contentType(APPLICATION_JSON).accept(APPLICATION_JSON))
+                .andExpect(HttpProblemTests.problem(status, code)).andReturn().getResponse();
+        errors.addObject().put("operation", operation).put("status", response.getStatus())
+                .put("contentType", response.getContentType())
+                .set("body", json.readTree(response.getContentAsByteArray()));
     }
 
     @Test
@@ -76,6 +93,20 @@ class OpenApiExportTest extends PostgresTest {
                 .with(auth).content("{\"content\":\"second\"}"));
         assertThat(edited.required("updateAt").isTextual()).isTrue();
         samples.set("updateMessage", edited);
+
+        var errors = samples.putArray("errors");
+        sampleError(errors, "sendMessage", post(path, chatId).with(auth).content("{}"), 400, "invalid_request");
+        sampleError(errors, "getMe", get("/api/users/me"), 401, "authentication_required");
+        sampleError(errors, "login", post("/api/auth/access_token").content("""
+                {"username":"absent","password":"private-marker"}
+                """), 403, "invalid_credentials");
+        sampleError(errors, "getAllChats", get("/api/chats/all").with(auth), 403, "access_denied");
+        sampleError(errors, "getUserById", get("/api/users/{id}", Long.MAX_VALUE).with(auth), 404, "not_found");
+
+        doThrow(new DataAccessResourceFailureException("private-marker"))
+                .when(userService).loadUserByUsername(owner.getUsername());
+        sampleError(errors, "getMe", get("/api/users/me")
+                .header("Authorization", "Bearer " + jwt.generateAccessToken(owner)), 500, "internal_error");
 
         Path output = Path.of(System.getProperty("openapi.output"));
         Files.createDirectories(output.getParent());

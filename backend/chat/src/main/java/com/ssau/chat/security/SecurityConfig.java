@@ -8,6 +8,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -17,12 +18,17 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.web.context.request.WebRequest;
+import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
+import java.io.IOException;
 import java.util.Arrays;
+
+import static com.ssau.chat.exceptions.HttpProblem.*;
 
 @Configuration
 @AllArgsConstructor
@@ -39,11 +45,27 @@ public class SecurityConfig {
     private final UserService userService;
     private final JwtFilter jwtFilter;
     private final PasswordEncoder passwordEncoder;
+    private final SecurityProblemWriter problems;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, WebRequest webRequest) throws Exception {
+    public RequestRejectedHandler requestRejectedHandler() {
+        return (request, response, error) -> problems.write(response, INVALID_REQUEST);
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        var cors = new CorsFilter(corsConfigurationSource());
+        cors.setCorsProcessor(new DefaultCorsProcessor() {
+            @Override
+            protected void rejectRequest(ServerHttpResponse response) throws IOException {
+                problems.write(response, ACCESS_DENIED);
+            }
+        });
         http
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .addFilterAt(cors, CorsFilter.class)
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((req, res, ex) -> problems.write(res, AUTHENTICATION_REQUIRED))
+                        .accessDeniedHandler((req, res, ex) -> problems.write(res, ACCESS_DENIED)))
                 .csrf(AbstractHttpConfigurer::disable) // Отключаем CSRF, если не используем формы
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
@@ -73,8 +95,7 @@ public class SecurityConfig {
         return authenticationManagerBuilder.build();
     }
 
-    @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(Arrays.asList("*"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));

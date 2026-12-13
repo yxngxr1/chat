@@ -26,6 +26,21 @@
         "sentAt": "2026-12-13T10:03:00.123456Z",
         "updateAt": null
       }
+    ],
+    "authentication_required": [
+      {
+        "type": "/problems/authentication_required",
+        "title": "Требуется вход",
+        "status": 401,
+        "code": "authentication_required",
+        "token": "private"
+      },
+      {
+        "type": "/problems/authentication_required",
+        "title": "Требуется вход",
+        "status": 403,
+        "code": "authentication_required"
+      }
     ]
   },
   "planned": {
@@ -83,6 +98,28 @@
     "ReadAck": [
       {
         "position": 123
+      }
+    ],
+    "MessageConflict": [
+      {
+        "type": "/problems/resync_required",
+        "title": "Требуется синхронизация",
+        "status": 410,
+        "code": "resync_required"
+      },
+      {
+        "code": "client_message_id_conflict"
+      }
+    ],
+    "ResyncRequired": [
+      {
+        "type": "/problems/client_message_id_conflict",
+        "title": "Конфликт ключа сообщения",
+        "status": 409,
+        "code": "client_message_id_conflict"
+      },
+      {
+        "code": "resync_required"
       }
     ]
   },

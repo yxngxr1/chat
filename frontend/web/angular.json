@@ -87,7 +87,7 @@
             "styles": [
               "src/styles.scss"
             ],
-            "scripts": []
+            "scripts": ["src/test-globals.js"]
           }
         }
       }
