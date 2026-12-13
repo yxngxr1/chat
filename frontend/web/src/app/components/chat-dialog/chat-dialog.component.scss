@@ -78,7 +78,7 @@ mat-list-item.right-aligned {
 }
 
 .message-text {
-  text-wrap: wrap;
+  white-space: pre-wrap;
   overflow-wrap: break-word;
 }
 
