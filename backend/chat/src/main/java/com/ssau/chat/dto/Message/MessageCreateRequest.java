@@ -1,8 +1,8 @@
 package com.ssau.chat.dto.Message;
 
+import com.ssau.chat.entity.MessageContent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -10,8 +10,9 @@ import lombok.Data;
 @Schema(description = "Запрос на создание нового сообщения в чате")
 public class MessageCreateRequest {
 
-    @Schema(description = "Текст сообщения", example = "Привет, как дела?")
-    @Size(min = 1, max = 10000, message = "Сообщение более 10000 символов")
-    @NotBlank(message = "Message content is required")
+    @Schema(description = "Непустой текст, до 10 000 единиц UTF-16. Пробелы по краям сохраняются.",
+            pattern = "\\S", example = "Привет, как дела?")
+    @NotBlank(message = "Введите текст сообщения")
+    @Size(min = 1, max = MessageContent.MAX_LENGTH, message = "Допустимо до {max} единиц UTF-16")
     private String content;
 }

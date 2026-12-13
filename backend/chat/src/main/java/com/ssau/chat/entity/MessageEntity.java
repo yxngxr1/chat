@@ -30,7 +30,7 @@ public class MessageEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private UserEntity sender; // Отправитель сообщения
 
-    @Column(name = "content", nullable = false, length = 10000) // от 1 до 40000 байт
+    @Column(name = "content", nullable = false, length = MessageContent.MAX_LENGTH)
     private String content; // Текст сообщения
 
     @Column(name = "sent_at", nullable = false, updatable = false)

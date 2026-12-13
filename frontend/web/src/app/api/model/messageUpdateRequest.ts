@@ -14,8 +14,8 @@
  */
 export interface MessageUpdateRequest { 
     /**
-     * Новый текст сообщения
+     * Непустой текст, до 10 000 единиц UTF-16. Пробелы по краям сохраняются.
      */
-    content?: string;
+    content: string;
 }
 

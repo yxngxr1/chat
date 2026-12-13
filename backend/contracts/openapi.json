@@ -248,10 +248,11 @@
         "description": "Запрос на создание нового сообщения в чате",
         "properties": {
           "content": {
-            "description": "Текст сообщения",
+            "description": "Непустой текст, до 10 000 единиц UTF-16. Пробелы по краям сохраняются.",
             "example": "Привет, как дела?",
             "maxLength": 10000,
             "minLength": 1,
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -316,11 +317,17 @@
         "description": "Запрос на обновление содержания сообщения",
         "properties": {
           "content": {
-            "description": "Новый текст сообщения",
-            "example": "Обновленное сообщение",
+            "description": "Непустой текст, до 10 000 единиц UTF-16. Пробелы по краям сохраняются.",
+            "example": "Привет, как дела?",
+            "maxLength": 10000,
+            "minLength": 1,
+            "pattern": "\\S",
             "type": "string"
           }
         },
+        "required": [
+          "content"
+        ],
         "type": "object"
       },
       "UserCreateRequest": {

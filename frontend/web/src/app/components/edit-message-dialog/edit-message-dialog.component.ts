@@ -2,11 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, Inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatRipple } from '@angular/material/core';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
-import { MatListModule } from '@angular/material/list';
 import { ChatDTO, MessageDTO, MessageUpdateRequest } from '../../api';
 import { ApiService } from '../../services/api.service';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -15,10 +12,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
   selector: 'app-edit-message-dialog',
   imports: [
     MatDialogModule,
-    MatListModule,
     MatInputModule,
     MatButtonModule,
-    MatCheckboxModule,
     CommonModule,
     FormsModule,
     MatFormFieldModule,
@@ -28,7 +23,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 })
 export class EditMessageDialogComponent {
   message: MessageDTO;
-  chat: ChatDTO;
+  readonly maxLength = 10_000;
 
   constructor(
     public dialogRef: MatDialogRef<EditMessageDialogComponent>,
@@ -36,20 +31,21 @@ export class EditMessageDialogComponent {
     private api: ApiService,
   ) {
     this.message = { ...data.message };
-    this.chat = { ...data.chat }
+  }
+
+  get validationError(): string {
+    const content = this.message.content;
+    if (!content?.trim()) return 'Введите текст сообщения';
+    if (content.length > this.maxLength) return 'Сообщение слишком длинное';
+    return '';
   }
 
   saveChanges() {
-    const messageUpdateRequest: MessageUpdateRequest = {
-      content: this.message.content
-    };
+    if (this.validationError) return;
 
-    if (this.data.message.id){
-      this.api.apiService.updateMessage(this.data.chat.id, this.data.message.id, messageUpdateRequest).subscribe({
-        next: (updatedMessage: MessageDTO) => {
-          this.dialogRef.close(updatedMessage); 
-        }
-      });
-    }
+    const request: MessageUpdateRequest = { content: this.message.content };
+    this.api.apiService.updateMessage(this.data.chat.id, this.message.id, request).subscribe({
+      next: updated => this.dialogRef.close(updated)
+    });
   }
 }

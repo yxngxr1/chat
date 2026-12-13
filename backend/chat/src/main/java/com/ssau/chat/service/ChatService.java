@@ -43,6 +43,7 @@ public class ChatService {
     private final UserRepository userRepository;
     private final ChatUserRepository chatUserRepository;
 
+    @Transactional
     public ChatDTO createChatWithUsers(ChatCreateRequest chatCreateRequest, UserDetails userDetails) {
         UserEntity creator = userServiceHelper.findUserByUsername(userDetails.getUsername());
 

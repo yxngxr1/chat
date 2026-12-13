@@ -53,7 +53,7 @@ public class MessageController {
     public MessageDTO updateMessage(
             @PathVariable Long chatId,
             @PathVariable Long msgId,
-            @RequestBody MessageUpdateRequest messageUpdateRequest,
+            @Valid @RequestBody MessageUpdateRequest messageUpdateRequest,
             @AuthenticationPrincipal UserEntity userDetails) {
         return messageService.updateMessage(chatId, msgId, messageUpdateRequest, userDetails);
     }

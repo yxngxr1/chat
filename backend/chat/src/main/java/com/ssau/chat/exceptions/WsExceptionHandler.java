@@ -1,6 +1,7 @@
 package com.ssau.chat.exceptions;
 
 import com.ssau.chat.dto.Message.WsMessageErrorResponse;
+import com.ssau.chat.entity.MessageContent;
 import com.ssau.chat.entity.UserEntity;
 import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ public class WsExceptionHandler {
 
     private final SimpMessagingTemplate messagingTemplate;
 
-    @MessageExceptionHandler(ConstraintViolationException.class)
+    @MessageExceptionHandler({ConstraintViolationException.class, MessageContent.Invalid.class})
     public void handleValidationException(Principal principal) {
         sendError(principal, "Ошибка валидации");
     }
