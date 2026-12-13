@@ -34,7 +34,7 @@ export interface ChatDTO {
      */
     type: ChatDTO.TypeEnum;
     /**
-     * Дата и время создания чата
+     * Дата и время создания чата в UTC (Z), до шести знаков дробной части секунды
      */
     createdAt: string;
 }

@@ -6,9 +6,9 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
-import static com.ssau.chat.dto.ApiFormats.LOCAL_DATE_TIME;
+import static com.ssau.chat.dto.ApiFormats.UTC_DATE_TIME;
 
 @Data
 @NoArgsConstructor
@@ -28,8 +28,8 @@ public class UserDTO {
     @Schema(description = "Адрес электронной почты", example = "jondoe@gmail.com")
     private String email;
 
-    @Schema(implementation = String.class, pattern = LOCAL_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
-            description = "Дата и время создания пользователя", example = "2025-03-20T12:00:00")
-    private LocalDateTime createdAt;
+    @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME, requiredMode = Schema.RequiredMode.REQUIRED,
+            description = "Дата и время создания пользователя в UTC (Z), до шести знаков дробной части секунды", example = "2025-03-20T12:00:00Z")
+    private Instant createdAt;
 }
 

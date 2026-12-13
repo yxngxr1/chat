@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class ChatAccessTests {
+class ChatAccessTests extends PostgresTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired ChatRepository chats;
@@ -44,21 +44,21 @@ class ChatAccessTests {
         admin = account("admin", Role.ROLE_ADMIN);
         group = group("group");
         other = group("other");
-        members.save(new ChatUserEntity(group, creator));
-        members.save(new ChatUserEntity(group, member));
-        members.save(new ChatUserEntity(other, creator));
-        members.save(new ChatUserEntity(other, former));
-        original = messages.save(MessageEntity.builder().chat(group).sender(member).content("original").build());
+        members.save(new ChatUserEntity(group, creator, FIXTURE_TIME));
+        members.save(new ChatUserEntity(group, member, FIXTURE_TIME));
+        members.save(new ChatUserEntity(other, creator, FIXTURE_TIME));
+        members.save(new ChatUserEntity(other, former, FIXTURE_TIME));
+        original = messages.save(MessageEntity.builder().sentAt(FIXTURE_TIME).chat(group).sender(member).content("original").build());
         reload();
     }
 
     private UserEntity account(String name, Role role) {
-        return users.save(UserEntity.builder().username(name).email(name + "@sec01.invalid")
+        return users.save(UserEntity.builder().createdAt(FIXTURE_TIME).username(name).email(name + "@sec01.invalid")
                 .password("unused").role(role).build());
     }
 
     private ChatEntity group(String name) {
-        return chats.save(ChatEntity.builder().creator(creator).type(ChatType.GROUP)
+        return chats.save(ChatEntity.builder().createdAt(FIXTURE_TIME).creator(creator).type(ChatType.GROUP)
                 .name(name).description("description").build());
     }
 

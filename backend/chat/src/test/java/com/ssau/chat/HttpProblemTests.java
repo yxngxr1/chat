@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class HttpProblemTests {
+class HttpProblemTests extends PostgresTest {
     @Autowired MockMvc mvc;
     @Autowired JwtService jwt;
     @Autowired UserRepository users;
@@ -62,7 +62,7 @@ class HttpProblemTests {
 
     @Test
     void sameFailureForUnknownNameAndWrongPasswordAndValidTokensStillWork() throws Exception {
-        users.save(UserEntity.builder().username("existing").password(encoder.encode("correct-password"))
+        users.save(UserEntity.builder().createdAt(FIXTURE_TIME).username("existing").password(encoder.encode("correct-password"))
                 .email("existing@example.test").role(Role.ROLE_USER).build());
         String login = "/api/auth/access_token";
         String request = "{\"username\":\"%s\",\"password\":\"%s\"}";

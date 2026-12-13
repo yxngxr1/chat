@@ -26,14 +26,14 @@
         <div class="message-content">
           <div class="message-header">
             <strong>{{ usersMap.get(message.senderId)?.username ?? 'unknown' }}</strong>
-            <span class="timestamp">{{ message.sentAt | date:'dd.MM.YYYY | HH:mm:ss' : 'ru' }}</span>
+            <span class="timestamp">{{ message.sentAt | date:'dd.MM.yyyy | HH:mm:ss' }}</span>
           </div>
           <span class="message-text">{{ message.content }}</span>
         </div>
       </mat-list-item>
     </mat-list>
 
-    <button mat-button class="load-more-btn" (click)="loadMoreMessages()">Загрузить ещё</button>
+    <button mat-button class="load-more-btn" [disabled]="loading || !hasMore" (click)="loadMoreMessages()">Загрузить ещё</button>
 
   </div>
 

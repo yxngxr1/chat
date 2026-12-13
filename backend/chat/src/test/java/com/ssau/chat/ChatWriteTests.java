@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.annotation.Import;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -31,6 +33,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // No test transaction. Read the committed state after the request completes.
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(FixedTime.class)
 class ChatWriteTests extends PostgresTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
@@ -67,7 +72,7 @@ class ChatWriteTests extends PostgresTest {
     }
 
     private UserEntity account(String name) {
-        return users.save(UserEntity.builder().username(name).email(name + "@example.test")
+        return users.save(UserEntity.builder().createdAt(FIXTURE_TIME).username(name).email(name + "@example.test")
                 .password("unused").role(Role.ROLE_USER).build());
     }
 
@@ -110,6 +115,63 @@ class ChatWriteTests extends PostgresTest {
     private long groupId() throws Exception {
         var response = createGroup(member.getId()).andExpect(status().isOk()).andReturn().getResponse();
         return json.readTree(response.getContentAsByteArray()).required("id").asLong();
+    }
+
+    private JsonNode body(ResultActions result) throws Exception {
+        return json.readTree(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+    }
+
+    @Test
+    void committedTimesMatchRestAndStomp() throws Exception {
+        String expected = FixedTime.EXPECTED.toString();
+        var registration = body(mvc.perform(post("/api/users").contentType(APPLICATION_JSON).content("""
+                {"username":"newcomer","email":"new@example.test","password":"random-fixture"}
+                """)));
+        var me = body(mvc.perform(get("/api/users/me")
+                .header("Authorization", "Bearer " + registration.required("accessToken").asText())));
+        assertThat(me.required("createdAt").asText()).isEqualTo(expected);
+        assertThat(db.queryForObject("SELECT created_at FROM app_user WHERE username='newcomer'",
+                OffsetDateTime.class).toInstant()).isEqualTo(FixedTime.EXPECTED);
+
+        var group = body(createGroup(member.getId()));
+        long chat = group.required("id").asLong();
+        assertThat(group.required("createdAt").asText()).isEqualTo(expected);
+        assertThat(db.queryForObject("SELECT created_at FROM chat", OffsetDateTime.class).toInstant())
+                .isEqualTo(FixedTime.EXPECTED);
+        assertThat(db.queryForList("SELECT joined_at FROM chat_user", OffsetDateTime.class))
+                .hasSize(2).allSatisfy(t -> assertThat(t.toInstant()).isEqualTo(FixedTime.EXPECTED));
+
+        String path = "/api/messages/chat/" + chat;
+        var frames = send(chat, json.createObjectNode().put("content", "first"));
+        var history = body(mvc.perform(get(path).with(user(owner))));
+        assertThat(history.size()).isOne();
+        assertThat(frames).hasSize(2).allSatisfy(frame -> assertThat(frame.payload()).isEqualTo(history.get(0)));
+        assertThat(history.get(0).required("sentAt").asText()).isEqualTo(expected);
+        long id = history.get(0).required("id").asLong();
+        assertThat(db.queryForObject("SELECT sent_at FROM message WHERE id=?", OffsetDateTime.class, id).toInstant())
+                .isEqualTo(FixedTime.EXPECTED);
+
+        var sent = body(mvc.perform(post(path).with(user(owner)).contentType(APPLICATION_JSON)
+                .content("{\"content\":\"second\"}")));
+        assertThat(sent.required("sentAt").asText()).isEqualTo(expected);
+        assertThat(sent.required("updateAt").isNull()).isTrue();
+        long second = sent.required("id").asLong();
+        db.update("UPDATE message SET sent_at=sent_at - interval '1 microsecond' WHERE id=?", second);
+        var edited = body(mvc.perform(put(path + "/msg/" + second).with(user(owner)).contentType(APPLICATION_JSON)
+                .content("{\"content\":\"edited\"}")));
+        assertThat(edited.required("sentAt").asText()).isEqualTo("2026-12-13T23:59:59.123455Z");
+        assertThat(edited.required("updateAt").asText()).isEqualTo(expected);
+        var older = body(mvc.perform(get(path).with(user(owner)).param("localDateTime", expected)));
+        assertThat(older.size()).isOne();
+        assertThat(older.get(0)).isEqualTo(edited);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "2026-01-01T10:00:00", "2026-01-01T10:00:00+00:00", "1234",
+            "Sun, 13 Dec 2026 10:00:00 GMT", "2026-02-30T00:00:00Z", "2026-01-01T10:00:00.1234567Z"})
+    void invalidCursorIsNotTheFirstPage(String cursor) throws Exception {
+        mvc.perform(get("/api/messages/chat/{id}", groupId()).with(user(owner)).param("localDateTime", cursor))
+                .andExpect(HttpProblemTests.problem(400, "invalid_request"));
     }
 
     static Stream<String> invalidText() {

@@ -6,7 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject, forkJoin, Observable, of, Subscription, SubscriptionLike } from 'rxjs';
+import { BehaviorSubject, finalize, forkJoin, of, Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { ConfirmationDialogComponent } from '../confirmation-dialog/confirmation-dialog.component';
 import { MatDialog } from '@angular/material/dialog';
@@ -15,7 +15,7 @@ import { ChatDetailsDialogComponent } from '../chat-details-dialog/chat-details-
 import {CdkMenu, CdkMenuItem, CdkContextMenuTrigger} from '@angular/cdk/menu';
 import { EditMessageDialogComponent } from '../edit-message-dialog/edit-message-dialog.component';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
-import { ChatDTO, MessageCreateRequest, MessageDTO, UserDTO } from '../../api';
+import { ChatDTO, MessageDTO, UserDTO } from '../../api';
 import { ApiService } from '../../services/api.service';
 import { AddUsersDialogComponent } from '../add-users-dialog/add-users-dialog.component';
 import { MatFormFieldModule, MatHint } from '@angular/material/form-field';
@@ -38,7 +38,6 @@ import { MessageService } from '../../services/message.service';
     CdkContextMenuTrigger,
     CdkMenu, 
     CdkMenuItem,
-    FormsModule,
     MatFormFieldModule,
     MatHint
   ],
@@ -53,7 +52,11 @@ export class ChatDialogComponent implements OnInit {
   users: UserDTO[] | null = null;
   usersMap: Map<number, UserDTO> = new Map();
   messages$ = new BehaviorSubject<MessageDTO[]>([]);
-  messageSubscription: Subscription | null = null;
+  private readonly subscriptions = new Subscription();
+  private chatRequests = new Subscription();
+  private before?: string;
+  loading = false;
+  hasMore = false;
   selectedMessage: MessageDTO | null = null;
   newMessage = '';
   curId: number | null = null;
@@ -72,81 +75,70 @@ export class ChatDialogComponent implements OnInit {
 
   ngOnInit() {
     this.curId = this.authService.getUserId();
-    this.route.paramMap.subscribe(params => {
-      const id = params.get('id');
-      
-      this.chatId = id !== null ? +id : null;
-      if (this.chatId !== null) {
-        // Загружаем все данные параллельно
-        forkJoin({
-          chatInfo: this.loadChatInfo(),
-          messages: this.loadMessages(),
-          users: this.loadUsers()
-        }).subscribe({
-          next: (response) => {
-            // Доступ к данным по ключам
-            this.chat = response.chatInfo;
-            this.users = response.users;
-            this.usersMap = new Map(response.users.map(user => [user.id, user]));
-            this.messages$.next(response.messages); // сохраняем сообщения в subjects
-          },
-          error: () => {
-            console.error('Не удалось загрузить чат');
-          },
-          complete: () => {
-            console.log('Загрузка завершена');
-          }
-        });
-      }
-    });
-    this.subscribeToMessages();
-  }
+    this.subscriptions.add(this.route.paramMap.subscribe(params => {
+      this.chatRequests.unsubscribe();
+      this.chatRequests = new Subscription();
+      this.chat = null;
+      this.users = null;
+      this.usersMap.clear();
+      this.messages$.next([]);
+      this.selectedMessage = null;
+      this.before = undefined;
+      this.hasMore = false;
 
-  
-  private subscribeToMessages() {
-    console.log("Подписался на сообщения");
-    this.messageSubscription = this.messageService.newMessage$.subscribe(message => {
-      if (message.chatId === this.chatId) {
-        const currentMessages = this.messages$.getValue();
-        this.messages$.next([message, ...currentMessages]);
+      const id = params.get('id');
+      this.chatId = id === null ? null : Number(id);
+      if (this.chatId === null) return;
+
+      this.loading = true;
+      this.chatRequests.add(forkJoin({
+        chatInfo: this.api.apiService.getChatById(this.chatId),
+        messages: this.api.apiService.getMessagesBefore(this.chatId),
+        users: this.loadUsers()
+      }).pipe(finalize(() => this.loading = false)).subscribe({
+        next: ({chatInfo, messages, users}) => {
+          this.chat = chatInfo;
+          this.users = users;
+          this.usersMap = new Map(users.map(user => [user.id, user]));
+          this.appendPage(messages);
+        },
+        error: () => console.error('Не удалось загрузить чат')
+      }));
+    }));
+
+    this.subscriptions.add(this.messageService.newMessage$.subscribe(message => {
+      if (message.chatId !== this.chatId) return;
+      const current = this.messages$.value;
+      if (!current.some(item => item.id === message.id)) {
+        this.messages$.next([message, ...current]);
       }
-    });
+    }));
   }
 
   ngOnDestroy() {
-    this.messageSubscription?.unsubscribe();
+    this.subscriptions.unsubscribe();
+    this.chatRequests.unsubscribe();
   }
 
-  private loadMessages() {
-    if (this.chatId !== null) {
-      return this.api.apiService.getMessagesBefore(this.chatId); // возвращаем Observable
-    }
-    return of([]); // возвращаем пустой Observable, если chatId не задан
+  private appendPage(page: MessageDTO[]) {
+    this.hasMore = page.length > 0;
+    if (!this.hasMore) return;
+    // The server orders pages newest first. Keep the original string including microseconds.
+    this.before = page[page.length - 1].sentAt;
+    const current = this.messages$.value;
+    const seen = new Set(current.map(message => message.id));
+    this.messages$.next([...current, ...page.filter(message => !seen.has(message.id))]);
   }
 
   loadMoreMessages() {
-    const currentMessages = this.messages$.getValue();
-    
-    // Если уже есть сообщения — берём дату самого раннего
-    const oldestMessage = currentMessages.length > 0
-      ? currentMessages.reduce((min, m) => m.sentAt < min.sentAt ? m : min, currentMessages[0])
-      : null;
-  
-    const beforeTime: string | undefined = oldestMessage?.sentAt;
-
-    if (this.chatId !== null) {
-      this.api.apiService.getMessagesBefore(this.chatId, beforeTime).subscribe((newMessages) => {
-        const updatedMessages = [...currentMessages, ...newMessages];
-        this.messages$.next(updatedMessages);
-      });
-    }
-  }
-
-  private loadChatInfo() {
-    if (this.chatId !== null) {
-      return this.api.apiService.getChatById(this.chatId); // возвращаем Observable
-    }
-    return of(null);
+    if (this.chatId === null || this.loading || !this.hasMore) return;
+    this.loading = true;
+    this.chatRequests.add(this.api.apiService.getMessagesBefore(this.chatId, this.before)
+      .pipe(finalize(() => this.loading = false))
+      .subscribe({
+        next: page => this.appendPage(page),
+        error: () => console.error('Не удалось загрузить историю')
+      }));
   }
 
   private loadUsers() {

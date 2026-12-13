@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
@@ -34,7 +34,7 @@ public class ChatEntity {
     private UserEntity creator;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt; // Дата создания чата
+    private Instant createdAt; // Дата создания чата
 
     @Enumerated(EnumType.STRING) // Хранить enum как строку (имена)
     @Column(name = "type", nullable = false)
@@ -45,11 +45,6 @@ public class ChatEntity {
 
     @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<MessageEntity> messages; // Сообщения в чате
-
-    @PrePersist
-    protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-    }
 
     @Override
     public int hashCode() {
