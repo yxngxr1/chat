@@ -1,0 +1,155 @@
+name: PR checks
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      selected: ${{ steps.paths.outputs.selected }}
+    steps:
+      - &history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -B -m unittest discover -s ci
+      - id: paths
+        run: python3 ci/select_jobs.py "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  java:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).java
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - &jdk
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - id: test
+        working-directory: backend/chat
+        run: |
+          test -s gradle.lockfile
+          sh gradlew clean test bootJar
+      - id: image
+        run: docker build -t chat-service:local backend/chat
+      - &report
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: python3 ci/report.py
+      - &upload
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ github.job }}-${{ github.sha }}
+          path: ${{ runner.temp }}/ci-report/
+          if-no-files-found: error
+
+  web:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).web
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - id: install
+        working-directory: frontend/web
+        run: npm ci
+      - id: karma
+        working-directory: frontend/web
+        shell: bash
+        run: npm test -- --watch=false --browsers=ChromeHeadless 2>&1 | tee "$RUNNER_TEMP/karma.log"
+      - id: build
+        working-directory: frontend/web
+        run: npm run build
+      - *report
+      - *upload
+
+  contracts:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - *history
+      - *jdk
+      - *node
+      - id: check
+        run: make contracts-check
+      - id: oasdiff
+        if: "!cancelled()"
+        run: sh ci/install-oasdiff.sh
+      - id: compare
+        if: "!cancelled() && steps.oasdiff.outcome == 'success'"
+        run: node ci/compare.mjs "$BASE_SHA" > "$RUNNER_TEMP/changes.json"
+      - *report
+      - *upload
+
+  helm:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).helm
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - id: lint
+        run: helm lint deploy/chart
+      - *report
+      - *upload
+
+  delivery:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).delivery
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: delivery/go.mod
+          cache: false
+      - id: test
+        working-directory: delivery
+        run: go test -race ./...
+      - *report
+      - *upload
+
+  gateway:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.selected).gateway
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *jdk
+      - id: build
+        working-directory: gateway
+        run: sh gradlew clean build
+      - *report
+      - *upload
+
+  required:
+    name: CI required
+    if: always()
+    needs: [plan, java, web, contracts, helm, delivery, gateway]
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        shell: bash
+        run: python3 ci/select_jobs.py verify | tee -a "$GITHUB_STEP_SUMMARY"
