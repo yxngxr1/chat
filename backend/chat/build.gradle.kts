@@ -37,6 +37,7 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     annotationProcessor("org.projectlombok:lombok")
+    testImplementation("com.tngtech.archunit:archunit-junit5:1.4.1")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("org.testcontainers:junit-jupiter")
@@ -70,4 +71,17 @@ tasks.register<Test>("exportOpenApi") {
 
 tasks.bootJar {
     archiveFileName.set("chat.jar")
+}
+
+dependencyLocking {
+    lockMode.set(LockMode.STRICT)
+}
+
+listOf(sourceSets.main.get(), sourceSets.test.get()).forEach { source ->
+    listOf(source.compileClasspathConfigurationName, source.runtimeClasspathConfigurationName,
+        source.annotationProcessorConfigurationName).forEach { name ->
+        configurations.named(name) {
+            resolutionStrategy.activateDependencyLocking()
+        }
+    }
 }

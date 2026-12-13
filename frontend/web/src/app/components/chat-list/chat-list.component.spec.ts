@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { ChatService } from '../../services/chat.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ChatListComponent } from './chat-list.component';
@@ -8,7 +10,10 @@ describe('ChatListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ChatListComponent]
+      imports: [ChatListComponent],
+      providers: [
+        {provide: ChatService, useValue: {chats$: of([])}}
+      ]
     })
     .compileComponents();
 
