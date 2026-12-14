@@ -1,0 +1,3 @@
+# Local overlay, applied after values-local.yaml or values-test.yaml.
+auth:
+  enabled: true

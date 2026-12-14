@@ -1,0 +1,67 @@
+{
+  "realm": "vtelegramme",
+  "enabled": true,
+  "registrationAllowed": true,
+  "editUsernameAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "loginWithEmailAllowed": true,
+  "roles": {
+    "realm": [
+      { "name": "chat-user" },
+      { "name": "chat-admin" },
+      {
+        "name": "default-roles-vtelegramme",
+        "composite": true,
+        "composites": {
+          "realm": ["chat-user"],
+          "client": {
+            "account": ["manage-account", "view-profile"]
+          }
+        }
+      }
+    ]
+  },
+  "defaultRole": { "name": "default-roles-vtelegramme" },
+  "clients": [
+    {
+      "clientId": "chat-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:8081/"],
+      "webOrigins": ["http://localhost:8081"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8081/"
+      },
+      "defaultClientScopes": ["basic", "profile", "email", "roles"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "Chat API",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "chat-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "Delivery API",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "delivery-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -53,7 +53,29 @@ ensure_credentials() {
     kube create secret generic "$credentials" --from-env-file=/dev/stdin
 }
 
+check_chat_schema() {
+  local pod="$release-db-0" state
+  state=$(kube get pod "$pod" --ignore-not-found -o name)
+  [[ -n "$state" ]] || return 0
+  kube wait --for=condition=Ready "pod/$pod" --timeout=3m
+  # DB-01 deliberately refuses an automatic baseline on pre-Flyway volumes.
+  state=$(kube exec -i "$pod" -- sh -ec '
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1
+  ' <<'SQL'
+SELECT to_regclass('public.flyway_schema_history') IS NOT NULL
+    OR NOT EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public');
+SQL
+)
+  [[ "$state" == t ]] || fail "Old Chat database. Keep this PVC and use a clean k3d cluster (see docs/operations/local.md)."
+}
+
 check_tools
+values=(-f "${VALUES:-deploy/values-local.yaml}")
+case "${AUTH:-0}" in
+  0) ;;
+  1) values+=(-f deploy/values-auth.yaml) ;;
+  *) fail "AUTH must be 0 or 1" ;;
+esac
 changes=$(git status --porcelain)
 [[ -z "$changes" ]] || fail "Commit or stash local changes before building"
 sha=$(git rev-parse HEAD)
@@ -65,11 +87,19 @@ use_local_cluster
 k3d image import "$chat_image" "$web_image" -c "$cluster"
 kube create namespace "$namespace" --dry-run=client -o yaml | kube apply -f - >/dev/null
 ensure_credentials
+check_chat_schema
+if [[ "${AUTH:-0}" == 1 ]]; then
+  source deploy/auth-secrets.sh
+  ensure_auth_secrets
+fi
 
 # Wait for the workloads first, then verify the route used by the browser.
 local_helm upgrade --install "$release" deploy/chart \
-  -f "${VALUES:-deploy/values-local.yaml}" \
+  "${values[@]}" \
   --set-string chat.image="$chat_image" --set-string web.image="$web_image" \
   --wait --timeout 8m
 wait_for_ingress
 echo "UI, REST and SockJS: http://localhost:8081"
+if [[ "${AUTH:-0}" == 1 ]]; then
+  echo "Run make local-auth for Keycloak at https://auth.localhost:8443"
+fi

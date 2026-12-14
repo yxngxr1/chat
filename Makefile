@@ -1,6 +1,9 @@
-.PHONY: local-up local-smoke contracts-update contracts-check
+.PHONY: local-up local-auth local-smoke contracts-update contracts-check
 local-up:
 	bash deploy/local-up.sh
+
+local-auth:
+	bash deploy/local-auth.sh
 
 local-smoke:
 	bash deploy/local-smoke.sh
