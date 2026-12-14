@@ -57,9 +57,27 @@
 3. **Адреса для сервисов (шаг 4).** Внутри pod нельзя полагаться на доступ к `auth.localhost`. В документации для AUTH-02 и DEL-01 явно разделить публичный issuer и внутренний адрес ключей. До загрузки сверить внутренний `jwks_uri` с `http://chat-keycloak:8080/realms/vtelegramme/protocol/openid-connect/certs`.
 4. **Выбор сессии (шаг 5).** В [Admin Console](https://github.com/keycloak/keycloak/blob/26.8.2/js/apps/admin-ui/src/sessions/SessionsTable.tsx) порядок строк и общий IP не идентифицируют браузер. Открыть Account Console только в первом контексте. Выбрать сессию с клиентами `account-console` и `chat-web`, до отправки запроса завершения сверить ID с `sid` первого токена.
 
+### Реализация и проверки
+
+15.12.2026 · ветка `codex/auth-01`. План и ревью — `f8971ae`. Диапазон реализации для VS Code — `f8971ae..c9f49e0`.
+
+- [x] `fa15842` — [Deployment и TLS Ingress](../../../deploy/chart/templates/keycloak.yaml), [PostgreSQL](../../../deploy/chart/templates/keycloak-db.yaml), [realm](../../../deploy/chart/vtelegramme-realm.json), [генерация Secret](../../../deploy/auth-secrets.sh) и режим `AUTH=1`.
+- [x] `da65aa4` — [зависимости Playwright](../../../deploy/auth-test/package-lock.json). `f6b3b15` — [проверка чарта](../../../deploy/check-chart.sh) в CI, [проверка discovery](../../../deploy/auth-smoke.sh), [браузерный сценарий](../../../deploy/auth-test/sessions.mjs) и [перезапуск](../../../deploy/auth-test/restart.sh).
+- [x] `c9f49e0` — [команды стенда и откат](../../operations/local.md#keycloak-в-k3d), [границы local](../../operations/environments.md) и [контракт для Chat и Delivery](../../architecture/identity-access.md#контракт-локального-keycloak).
+
+**Условия прогона.** Чистый k3d 5.8.3, k3s v1.32.3-k3s1, Helm 3.17.3, kubectl 1.32.3, Keycloak 26.8.2, PostgreSQL 17.9. Отдельный профиль Colima `auth01` на ARM64 с 3 CPU и 5 ГиБ. Исходники Chat и Angular собирались в локальном Docker с кэшем CI и переносились в профиль через `docker save` и `docker load` временным адаптером. До установки в k3d импортированы закреплённые образы PostgreSQL и Keycloak. Прежний кластер не запускался. На 1,91 ГиБ совместный запуск не проверялся.
+
+| Проверка | Результат |
+|---|---|
+| `bash deploy/check-chart.sh`, `python3 -B -m unittest discover -s ci`, `python3 docs/tools/check_docs.py` | Lint с defaults, lint и template с local/test в обоих режимах, проверка ограничений SPA, 5 тестов CI, 64 страницы и 41 тикет. Все прошли локально. |
+| `make local-up AUTH=1`, `make local-auth` | Ревизия Helm 1, пять готовых подов. В `pg_roles` у keycloak отключены superuser, createdb и createrole. Внутренний health показывает проверку пула БД. На внешних `/health/ready` и `/metrics` получен 404. При подстановке отсутствующего Secret с существующим PVC скрипт остановился до создания паролей. |
+| `make local-smoke`, затем `make local-up AUTH=1 VALUES=deploy/values-test.yaml` | Ревизия 2 сохранила сообщение Chat после замены пода его БД. На ревизии 3 готовы 2/2 реплики Chat и 1/1 Keycloak. |
+| `make local-up`, затем `make local-up AUTH=1` | На ревизии 4 Keycloak отключён. На ревизии 5 прежний realm найден, импорт пропущен. UID трёх Secret и обоих PVC сохранились. PVC Chat — `0672312b-5290-47a4-b4c9-0af083f284cb`, Keycloak — `ce8454b8-be89-4a4b-a21c-c107a1f92df9`. |
+| `npm ci --prefix deploy/auth-test --ignore-scripts`, `bash deploy/auth-smoke.sh --restart` | На ревизии 5 повторно прошли оба критерия. После пересоздания подов PostgreSQL Keycloak и Keycloak вернулась готовность пула, вход с новым логином и паролем сохранил прежний `sub`, подпись подтверждена прежним ключом. Все 10 тестовых логинов уникальны. В конце пять подов Ready, рестартов контейнеров и событий OOM нет. |
+
 ## Приёмка
 
 | № | Критерий приёмки | Как проверить | Подтверждение |
 |---|---|---|---|
-| 1 | Снаружи и из кластера issuer совпадает, JWKS доступен потребителям. | Проверить discovery, получение и обновление токена тестовым клиентом на local. | — |
-| 2 | Пользователь входит и видит сессии, администратор может завершить одну из них. | Войти в двух браузерах, завершить одну сессию и убедиться, что её refresh отклоняется. | — |
+| 1 | Снаружи и из кластера issuer совпадает, JWKS доступен потребителям. | Проверить discovery, получение и обновление токена тестовым клиентом на local. | 15.12.2026, `make local-auth-smoke`. Оба issuer равны `https://auth.localhost:8443/realms/vtelegramme`. Внешние и внутренние JWKS совпали, подпись RS256 и обе аудитории проверены. Изменённые forwarded-заголовки не изменили discovery. Обмен и refresh успешны. Запросы без PKCE, с plain, чужим redirect и неверным verifier отклонены. |
+| 2 | Пользователь входит и видит сессии, администратор может завершить одну из них. | Войти в двух браузерах, завершить одну сессию и убедиться, что её refresh отклоняется. | 15.12.2026, Playwright 1.66.0 и Firefox 162. Два профиля с одним `sub` и разными `sid`. Проверены смена логина, почты и пароля, выдача и снятие chat-admin. Account Console показала две сессии. Admin Console завершила выбранную по `sid` с HTTP 204. Последний refresh первой вернул 400 `invalid_grant`, второй — 200 с прежним `sid`. |
