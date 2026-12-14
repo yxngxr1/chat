@@ -109,7 +109,7 @@ jobs:
     steps:
       - *checkout
       - id: lint
-        run: helm lint deploy/chart
+        run: bash deploy/check-chart.sh
       - *report
       - *upload
 

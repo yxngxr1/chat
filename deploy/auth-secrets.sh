@@ -1,12 +1,15 @@
 # Sourced after use_local_cluster. No credentials in argv, chart values or the checkout.
 ensure_auth_secrets() {
   local db="$release-keycloak-db" admin="$release-keycloak-admin" tls="$release-keycloak-tls"
-  local claim keys
+  local claim keys postgres_password keycloak_password admin_password
   claim=$(kube get pvc "data-$db-0" --ignore-not-found -o name)
-  keys=$(kube get secret "$db" --ignore-not-found -o json | jq -r '.data | keys[]')
+  keys=$(kube get secret "$db" --ignore-not-found -o json |
+    jq -r '.data | to_entries[] | select(.value | length > 0) | .key')
   if [[ -z "$keys" ]]; then
     [[ -z "$claim" ]] || fail "Keycloak PVC exists. Restore Secret $db before upgrading."
-    printf 'POSTGRES_PASSWORD=%s\nKC_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" |
+    postgres_password=$(openssl rand -hex 32)
+    keycloak_password=$(openssl rand -hex 32)
+    printf 'POSTGRES_PASSWORD=%s\nKC_DB_PASSWORD=%s\n' "$postgres_password" "$keycloak_password" |
       kube create secret generic "$db" --from-env-file=/dev/stdin
   elif ! grep -Fxq KC_DB_PASSWORD <<< "$keys" || ! grep -Fxq POSTGRES_PASSWORD <<< "$keys"; then
     fail "Incomplete Keycloak database Secret. Restore $db before upgrading."
@@ -14,7 +17,8 @@ ensure_auth_secrets() {
 
   if [[ -z "$(kube get secret "$admin" --ignore-not-found -o name)" ]]; then
     [[ -z "$claim" ]] || fail "Restore $admin. Creating a new Secret cannot reset a Keycloak account."
-    printf 'KC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)" |
+    admin_password=$(openssl rand -hex 24)
+    printf 'KC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$admin_password" |
       kube create secret generic "$admin" --from-env-file=/dev/stdin
   fi
   if [[ -z "$(kube get secret "$tls" --ignore-not-found -o name)" ]]; then
