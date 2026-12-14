@@ -15,6 +15,18 @@
 
 **Что учитывать при изменении доступа.** Текущий генератор выставляет обоим JWT одинаковый тип, сроки рассчитывает в секундах. Переименовать чат может любой вошедший пользователь. Описание и удаление доступны создателю с действующим членством. В группу приглашает участник, исключает создатель. Список на исключение с ID создателя отклоняется целиком. Изменять и удалять сообщение может его автор в указанном чате при действующем членстве. [JWT](../../backend/chat/src/main/java/com/ssau/chat/security/service/JwtService.java) · [ChatService](../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) · [MessageService](../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java)
 
+### Контракт локального Keycloak
+
+На [стенде AUTH-01](../operations/local.md#keycloak-в-k3d) работает отдельный [realm vtelegramme](../../deploy/chart/vtelegramme-realm.json). Браузерный тест использует публичный клиент `chat-web` с Authorization Code и обязательным PKCE S256. Допустимы только origin `http://localhost:8081` и адрес возврата после входа и выхода `http://localhost:8081/`. В токене есть `sub`, идентификатор сессии `sid`, срок действия `exp` и аудитории `chat-api` и `delivery-api`. Роль `chat-user` выдаётся при регистрации. Роль `chat-admin` назначается отдельно и не даёт прав управления Keycloak. Обе читаются из `realm_access.roles`.
+
+| Параметр для AUTH-02 и DEL-01 | Значение в local |
+|---|---|
+| Ожидаемый `iss` в браузере и обоих сервисах | `https://auth.localhost:8443/realms/vtelegramme` |
+| Discovery внутри namespace | `http://chat-keycloak:8080/realms/vtelegramme/.well-known/openid-configuration` |
+| Внутренний `jwks_uri` | `http://chat-keycloak:8080/realms/vtelegramme/protocol/openid-connect/certs` |
+
+В pod задавайте адрес JWKS явно вместе с публичным issuer. Имя `auth.localhost` разрешается в loopback самого pod. Внутренний HTTP допустим только в локальном k3d. Выход из выбранной сессии запрещает её дальнейший refresh. Подписанный access token может оставаться пригодным до `exp`. Отзыв активного WSS относится к AUTH-03.
+
 ## План
 
 [AUTH-02](../backlog/identity/AUTH-02.md) отделяет профиль от principal Spring Security. Транспорт передаёт прикладному коду внутренний ID и необходимые права. В сервисах исключаем работу с HTTP-заголовками и servlet-объектами.
