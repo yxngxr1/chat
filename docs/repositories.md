@@ -43,4 +43,4 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 
 Angular использует клиент из `frontend/web/src/app/api/`. Для повторной генерации нужен общий снимок. [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
 
-**План.** [HTTP-команды и догрузка](../backend/contracts/planned/openapi.yaml) и [кадры WSS](../backend/contracts/asyncapi.yaml) описывают будущие операции. Они проверяются на примерах отдельно от генерации действующего клиента. Подключение проверки к PR и сравнение с `main` входят в [CI-01](backlog/delivery/CI-01.md).
+**План.** [HTTP-команды и догрузка](../backend/contracts/planned/openapi.yaml) и [кадры WSS](../backend/contracts/asyncapi.yaml) описывают будущие операции. Они проверяются на примерах отдельно от генерации действующего клиента. [Проверки PR](operations/delivery.md#проверки-pull-request) сравнивают обе схемы и действующий HTTP с базой `main`.
