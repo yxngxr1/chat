@@ -46,7 +46,7 @@ done
 | `backend/chat/` | Сборка и тесты Java, образ из таблицы выше и `make contracts-check`. [ArchUnit](../../backend/chat/src/test/java/com/ssau/chat/ArchitectureTest.java) проверяет слои при каждом запуске JUnit. |
 | `frontend/web/` | Node 22, Chrome, `npm ci`, `npm test -- --watch=false --browsers=ChromeHeadless` и `npm run build` из каталога приложения. Изменения `src/app/api/` или `openapitools.json` дополнительно включают проверку контрактов. |
 | `backend/contracts/`, `Makefile`, `.github/workflows/`, `ci/` | Все присутствующие компоненты, контракты и Helm. |
-| `deploy/` | `helm lint deploy/chart` из корня. |
+| `deploy/` | `bash deploy/check-chart.sh` из корня проверяет Helm с local и test, с Keycloak и без него, а также настройки OIDC-клиента. |
 | `delivery/`, `gateway/` | После появления модулей выполнить в соответствующем каталоге `go test -race ./...` с версией из go.mod или `sh gradlew clean build` с JDK 21. |
 
 Для изменения зависимостей Chat из `backend/chat/` выполните `sh gradlew clean test bootJar --write-locks`, проверьте diff [gradle.lockfile](../../backend/chat/gradle.lockfile) и добавьте его вместе с изменением сборки. Повторите команду без `--write-locks`. Зафиксированы compile/runtime classpath и обработчики аннотаций основных и тестовых исходников. При обычной сборке отсутствующая или неполная блокировка останавливает Gradle.

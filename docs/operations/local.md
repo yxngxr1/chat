@@ -71,3 +71,43 @@ make local-up
 Откройте [интерфейс](http://localhost:8081) или отправьте из Bruno `GET http://localhost:8081/v3/api-docs`. Angular, API и SockJS доступны через один порт. Для проверки записи и истории запустите `make local-smoke`: команда регистрирует отдельного пользователя, создаёт чат и сообщение, обновляет Helm-релиз, перезапускает под PostgreSQL и читает сообщение через API.
 
 Для проверки двух реплик Chat выполните `make local-up VALUES=deploy/values-test.yaml`. Обычный `make local-up` возвращает одну реплику. Команда `k3d cluster stop vtelegramme` останавливает стенд с сохранением данных. Удаление кластера удаляет и его локальную базу.
+
+### Keycloak в k3d
+
+[AUTH-01](../backlog/identity/AUTH-01.md) добавляет необязательный режим к чистому стенду с Flyway. Вход в Angular по-прежнему обслуживает Chat. Для realm Keycloak нужны отдельные учётные записи. Для генерации TLS нужен OpenSSL с поддержкой `req -addext`. Проверено на Docker ARM64 с 5 ГиБ памяти. Освободите loopback-порты 8081 и 8443.
+
+Если старый кластер должен остаться на прежнем Docker, используйте отдельный Docker Engine. Например, в Colima создайте профиль командой `colima start auth01 --activate=false --cpu 3 --memory 5 --disk 25`. В каждом терминале задайте `export DOCKER_HOST="unix://$HOME/.colima/auth01/docker.sock"` и проверьте `docker info`, `k3d cluster list`. Переменная `DOCKER_CONTEXT` имеет приоритет над `DOCKER_HOST`. После проверки остановите отдельный профиль командой `colima stop auth01`.
+
+В первом терминале запустите стенд из чистого рабочего дерева.
+
+```sh
+make local-up AUTH=1
+make local-auth
+```
+
+Первая команда применяет [values-auth.yaml](../../deploy/values-auth.yaml) поверх local. Для двух реплик Chat используйте `make local-up AUTH=1 VALUES=deploy/values-test.yaml`. Вторая команда держит проброс `127.0.0.1:8443 → kube-system/svc/traefik:443`. Оставьте её работающей. Для остановки проброса нажмите Ctrl+C. После перезапуска Traefik запустите проброс повторно.
+
+**Проверка входа.** Во втором терминале нужны Node.js 22 или новее, npm и NSS `certutil` (в macOS пакет Homebrew `nss`, в Ubuntu — `libnss3-tools`). Оба терминала должны использовать один Docker. При первом запуске установите зависимости теста.
+
+```sh
+npm ci --prefix deploy/auth-test --ignore-scripts
+deploy/auth-test/node_modules/.bin/playwright install firefox
+make local-auth-smoke
+```
+
+[Тест](../../deploy/auth-smoke.sh) проверяет TLS и discovery, запускает временный pod с образом web для сравнения JWKS и создаёт отдельные профили Firefox. Только эти профили доверяют тестовому CA. [Сценарий Playwright](../../deploy/auth-test/sessions.mjs) перехватывает возврат на `http://localhost:8081/` до загрузки Angular. Регистрация, редактирование профиля, смена пароля, PKCE, обмен кода, refresh и обе консоли работают через реальный Ingress. Каждый прогон создаёт нового пользователя со случайным паролем. Тест использует временного администратора свежего стенда. Для проверки восстановления на изолированном стенде вместо обычного теста выполните `bash deploy/auth-smoke.sh --restart`. Он дополнительно пересоздаст поды БД Keycloak и самого Keycloak, проверит готовность БД и повторит вход с тем же профилем. Во время этой проверки вход временно недоступен.
+
+**Ручная проверка.** Получите публичный сертификат CA и проверьте issuer без отключения TLS. Для ручного входа импортируйте этот сертификат только во временный профиль Firefox как доверенный центр для сайтов. Закрытый ключ CA уничтожается после установки.
+
+```sh
+bash -c 'source deploy/common.sh; use_local_cluster; kube get secret chat-keycloak-tls -o json' |
+  jq -er '.data["ca.crt"] | @base64d' > "${TMPDIR:-/tmp}/vtelegramme-ca.crt"
+curl --cacert "${TMPDIR:-/tmp}/vtelegramme-ca.crt" -fsS \
+  https://auth.localhost:8443/realms/vtelegramme/.well-known/openid-configuration | jq .issuer
+```
+
+[Account Console](https://auth.localhost:8443/realms/vtelegramme/account/) показывает профиль и активные устройства. В [Admin Console](https://auth.localhost:8443/admin/master/console/) первый вход выполняет `bootstrap` из master. Его пароль лежит в ключе `KC_BOOTSTRAP_ADMIN_PASSWORD` Secret `chat-keycloak-admin` в namespace `vtelegramme-local`. Для долгоживущего стенда создайте в master постоянного администратора с индивидуальным паролем и ролью `admin`. Проверьте его вход в отдельном браузере и удалите временного пользователя. Смена содержимого Secret не сбрасывает пароль в существующей БД. [Восстановление доступа](https://www.keycloak.org/server/bootstrap-admin-recovery)
+
+**Повторный запуск и откат.** Сохраняйте `AUTH=1` при каждом обновлении с Keycloak. Обычный `make local-up` удаляет компоненты Keycloak из релиза. PVC `data-chat-keycloak-db-0` и три Secret остаются. Включение флага возвращает прежний realm. Если у существующего PVC потерян `chat-keycloak-db`, восстановите исходный Secret с обоими паролями из защищённой копии. При истечении сертификата перевыпустите Secret `chat-keycloak-tls` и обновите доверие тестового профиля. Удаление кластера уничтожает локальные данные.
+
+[Импорт JSON](../../deploy/chart/vtelegramme-realm.json) создаёт отсутствующий realm. Изменения уже созданного realm проводите отдельной версионированной миграцией через Admin REST API с проверкой на копии и планом возврата. Обновляйте JSON для новых установок вместе с миграцией. Откат Helm не отменяет изменения в самой БД.

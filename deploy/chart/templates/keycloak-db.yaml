@@ -1,0 +1,74 @@
+{{- if .Values.auth.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-keycloak-init
+data:
+  # postgres runs this only for an empty PGDATA. The server role stays in the DB pod.
+  01-keycloak.sql: |
+    \getenv password KC_DB_PASSWORD
+    CREATE ROLE keycloak LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'password';
+    CREATE DATABASE keycloak OWNER keycloak;
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-keycloak-db
+spec:
+  clusterIP: None
+  selector:
+    app: {{ .Release.Name }}-keycloak-db
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-keycloak-db
+spec:
+  serviceName: {{ .Release.Name }}-keycloak-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-keycloak-db
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-keycloak-db
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image | quote }}
+          ports:
+            - containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          envFrom:
+            - secretRef:
+                name: {{ .Values.auth.dbSecret }}
+          readinessProbe:
+            exec:
+              command: [sh, -ec, 'PGPASSWORD="$KC_DB_PASSWORD" psql -h 127.0.0.1 -U keycloak -d keycloak -c "SELECT 1"']
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: {{ .Release.Name }}-keycloak-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.postgres.storageClass }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+{{- end }}
