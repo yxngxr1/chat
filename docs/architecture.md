@@ -13,7 +13,7 @@ flowchart LR
     Java -->|JPA и JDBC| PG[("PostgreSQL")]
 ```
 
-В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. В test с Keycloak путь WSS для уведомлений ведёт к Go Delivery, подключённому к Redis. До PUB-01 уведомления публикует тест. При включённом Keycloak OIDC доступен через свой TLS-хост.
+В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. В test с Keycloak путь WSS для уведомлений ведёт к Go Delivery, подключённому к Redis. В [профиле OIDC](operations/local.md#изолированный-chat-с-keycloak) уведомления публикует Chat из PostgreSQL outbox. При включённом Keycloak OIDC доступен через свой TLS-хост.
 
 ## Целевая схема
 

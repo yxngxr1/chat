@@ -9,8 +9,11 @@ import com.ssau.chat.entity.MessageEvent;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.repository.MessageRepository;
+import com.ssau.chat.repository.OutboxRepository;
 import com.ssau.chat.repository.UserRepository;
+import com.ssau.chat.service.ChatTime;
 import com.ssau.chat.service.MessageService;
+import com.ssau.chat.service.OutboxPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,7 +35,10 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import redis.clients.jedis.JedisPooled;
+import redis.clients.jedis.exceptions.JedisConnectionException;
 
+import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,6 +48,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -389,6 +396,36 @@ class ChatWriteTests extends PostgresTest {
         var notification = json.valueToTree(event.notification());
         assertThat(notification.fieldNames()).toIterable()
                 .containsExactlyInAnyOrder("type", "eventId", "chatId", "messageId", "position", "version");
+    }
+
+    @Test
+    void partialPublishRetriesTheSameEventForCurrentRecipients(
+            @Autowired OutboxRepository outbox, @Autowired ChatTime time) throws Exception {
+        var example = json.readTree(Path.of("../contracts/examples/redis.json").toFile());
+        String issuer = example.required("issuer").asText();
+        long chat = groupId();
+        service.sendMessage(chat, "stored", owner.getId());
+        db.update("""
+                UPDATE app_user SET issuer=?, subject=CASE WHEN id=? THEN ? ELSE username END,
+                    profile_iat=1, password=NULL, role=NULL
+                """, issuer, owner.getId(), example.required("subject").asText());
+        var event = outbox.pending().getFirst();
+        String payload = json.writeValueAsString(event);
+        var redis = mock(JedisPooled.class);
+        when(redis.publish(anyString(), anyString())).thenReturn(1L)
+                .thenThrow(new JedisConnectionException("offline")).thenReturn(0L);
+        var publisher = new OutboxPublisher(outbox, json, time, redis, issuer, example.required("environment").asText());
+        publisher.publish();
+        assertPairs(1);
+        assertThat(outbox.pending()).containsExactly(event);
+
+        db.update("UPDATE app_user SET state='DELETED', username=NULL, email=NULL WHERE id=?", member.getId());
+        publisher.publish();
+        verify(redis, times(3)).publish(anyString(), eq(payload));
+        verify(redis, times(2)).publish(example.required("channel").asText(), payload);
+        assertThat(db.queryForObject("SELECT published_at FROM message_outbox WHERE event_id=? AND indexed_at IS NULL",
+                OffsetDateTime.class, event.eventId()).toInstant()).isEqualTo(FixedTime.EXPECTED);
+        assertThat(outbox.pending()).isEmpty();
     }
 
     @Test

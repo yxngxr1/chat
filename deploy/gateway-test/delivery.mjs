@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { on, once } from 'node:events';
-import { readFileSync } from 'node:fs';
 import WebSocket from 'ws';
+import { gateway, origin } from './http.mjs';
 
-// The publisher in Chat comes in PUB-01. Use the private k3d kubeconfig from auth-smoke.
+// The legacy Chat profile has no publisher. Keep its independent Delivery probe.
 function publish(user, type) {
   const key = createHash('sha256').update(user.iss).update('\0').update(user.sub).digest('hex');
   const event = { type, eventId: randomUUID(), chatId: 7, ...(type === 'read'
@@ -16,14 +16,38 @@ function publish(user, type) {
   return event;
 }
 
+async function checkPublisher(http, a, b, first, other) {
+  const member = JSON.parse((await http('/api/users/me', 200, { token: b.jwt })).text);
+  async function send(chatType, userIds) {
+    const post = async (path, body) => JSON.parse((await http(path, 200, { token: a.jwt, body })).text);
+    const chat = await post('/api/chats', { chatType, userIds });
+    const message = await post('/api/messages/chat/' + chat.id, { content: 'private-' + randomUUID() });
+    const frame = await first();
+    assert.ok(Number.isSafeInteger(message.id));
+    const eventId = execFileSync('kubectl', ['-n', 'vtelegramme-local', 'exec', '-i', 'chat-db-0',
+      '--', 'sh', '-ec', 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'], {
+      input: `SELECT event_id FROM message_outbox WHERE message_id=${message.id} AND type='message.created';`,
+      encoding: 'utf8', timeout: 10000,
+    }).trim();
+    assert.deepEqual(frame, { type: 'message.created', eventId, chatId: chat.id,
+      messageId: message.id, position: 1, version: 1 });
+    return frame;
+  }
+  // Both sockets were ready before SELF. Any leaked frame would precede PRIVATE on the second socket.
+  await send('SELF', []);
+  const shared = await send('PRIVATE', [member.id]);
+  assert.deepEqual(await other(), shared);
+  console.log('PASS REST → outbox → Redis → WSS, matching event IDs, no text, SELF isolated, PRIVATE shared');
+}
+
 export async function checkDelivery(dir, a, b) {
   assert.notEqual(a.sub, b.sub);
+  const { tls, http } = gateway(dir);
   const clients = [];
   const signal = AbortSignal.timeout(30000);
-  async function connect(user, origin) {
+  async function connect(user, clientOrigin) {
     const socket = new WebSocket('wss://chat.localhost:8443/ws/events', {
-      ca: readFileSync(dir + '/chat.crt'), origin, handshakeTimeout: 5000,
-      family: 4, lookup: (_name, _options, callback) => callback(null, '127.0.0.1', 4),
+      ...tls, origin: clientOrigin, handshakeTimeout: 5000,
     });
     clients.push(socket);
     // Keep all frames, including unexpected ones between two assertions.
@@ -39,9 +63,15 @@ export async function checkDelivery(dir, a, b) {
     return next;
   }
   try {
+    if (process.env.PROFILE === 'oidc') {
+      const first = await connect(a, origin);
+      const other = await connect(b, origin);
+      await checkPublisher(http, a, b, first, other);
+      return;
+    }
     const a1 = await connect(a);
-    const a2 = await connect(a, 'https://chat.localhost:8443');
-    const other = await connect(b, 'https://chat.localhost:8443');
+    const a2 = await connect(a, origin);
+    const other = await connect(b, origin);
     const message = publish(a, 'message.created');
     const read = publish(b, 'read');
     assert.deepEqual(await a1(), message);

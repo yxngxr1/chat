@@ -100,12 +100,18 @@ SQL
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 check_tools
-values=(-f "${VALUES:-deploy/values-local.yaml}")
-case "${AUTH:-0}" in
-  0) ;;
-  1) values+=(-f deploy/values-auth.yaml) ;;
-  *) fail "AUTH must be 0 or 1" ;;
-esac
+if [[ ${PROFILE:-} == oidc ]]; then
+  [[ -n ${LOCAL_CLUSTER:-} ]] || fail "Set LOCAL_CLUSTER to a separate cluster for OIDC"
+  AUTH=1
+  values=(-f deploy/values-test.yaml -f deploy/values-oidc.yaml)
+else
+  values=(-f "${VALUES:-deploy/values-local.yaml}")
+  case "${AUTH:-0}" in
+    0) ;;
+    1) values+=(-f deploy/values-auth.yaml) ;;
+    *) fail "AUTH must be 0 or 1" ;;
+  esac
+fi
 changes=$(git status --porcelain)
 [[ -z "$changes" ]] || fail "Commit or stash local changes before building"
 sha=$(git rev-parse HEAD)
@@ -124,12 +130,24 @@ start_cluster
 use_local_cluster
 k3d image import "${images[@]}" -c "$cluster"
 kube create namespace "$namespace" --dry-run=client -o yaml | kube apply -f - >/dev/null
+claim=$(kube get pvc "data-$release-db-0" --ignore-not-found -o name)
+if [[ -n "$claim" ]]; then
+  issuer=$(kube get configmap "$release-config" -o jsonpath='{.data.CHAT_KEYCLOAK_ISSUER}')
+  if [[ "$rendered" == *CHAT_KEYCLOAK_ISSUER:* && -z "$issuer" || "$rendered" != *CHAT_KEYCLOAK_ISSUER:* && -n "$issuer" ]]; then
+    fail "Keep the existing Chat login mode. Use a separate LOCAL_CLUSTER for OIDC."
+  fi
+fi
 ensure_credentials
 check_chat_schema
 source deploy/auth-secrets.sh
 ensure_local_tls "$release-gateway-tls" chat.localhost
 if [[ "${AUTH:-0}" == 1 ]]; then
   ensure_auth_secrets
+  if [[ ${PROFILE:-} == oidc && -z "$(kube get secret "$release-deletion" --ignore-not-found -o name)" ]]; then
+    [[ -z "$claim" ]] || fail "Restore the existing $release-deletion Secret"
+    printf 'CHAT_KEYCLOAK_CLIENT_SECRET=%s\n' "$(openssl rand -hex 32)" |
+      kube create secret generic "$release-deletion" --from-env-file=/dev/stdin
+  fi
   if [[ -n "${delivery_image:-}" && -z "$(kube get secret "$release-redis" --ignore-not-found -o name)" ]]; then
     printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" |
       kube create secret generic "$release-redis" --from-env-file=/dev/stdin
