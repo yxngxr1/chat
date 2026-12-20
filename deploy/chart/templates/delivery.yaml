@@ -1,0 +1,119 @@
+{{- if and .Values.delivery.enabled .Values.auth.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-delivery
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-delivery
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-delivery
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: delivery
+          image: {{ .Values.delivery.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              memory: 16Mi
+            limits:
+              memory: 96Mi
+          env:
+            - name: ISSUER
+              value: {{ .Values.chat.issuer | quote }}
+            - name: JWKS_URL
+              value: http://{{ .Release.Name }}-keycloak:8080/realms/vtelegramme/protocol/openid-connect/certs
+            - name: EVENTS_ORIGIN
+              value: {{ .Values.delivery.origin | quote }}
+            - name: CHANNEL_ENV
+              value: {{ .Values.delivery.channelEnv | quote }}
+            - name: REDIS_ADDR
+              value: {{ .Release.Name }}-redis:6379
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-redis
+                  key: REDIS_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            timeoutSeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-delivery
+spec:
+  selector:
+    app: {{ .Release.Name }}-delivery
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-redis
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-redis
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image | quote }}
+          securityContext:
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+          command: [sh, -ec]
+          args:
+            - |
+              printf 'requirepass %s\n' "$REDISCLI_AUTH" | redis-server - --save '' --appendonly no
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-redis
+                  key: REDIS_PASSWORD
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              memory: 16Mi
+            limits:
+              memory: 96Mi
+          readinessProbe:
+            exec:
+              command: [sh, -ec, 'test "$(redis-cli ping)" = PONG']
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-redis
+spec:
+  selector:
+    app: {{ .Release.Name }}-redis
+  ports:
+    - port: 6379
+{{- end }}

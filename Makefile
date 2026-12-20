@@ -1,4 +1,4 @@
-.PHONY: local-up local-tls local-auth local-auth-smoke local-gateway-smoke local-smoke contracts-update contracts-check
+.PHONY: local-up local-tls local-auth local-auth-smoke local-gateway-smoke local-delivery-smoke local-smoke contracts-update contracts-check
 local-up:
 	bash deploy/local-up.sh
 
@@ -10,6 +10,9 @@ local-tls:
 
 local-gateway-smoke:
 	bash deploy/gateway-smoke.sh
+
+local-delivery-smoke: local-gateway-smoke
+	bash deploy/auth-smoke.sh --delivery
 
 local-auth-smoke:
 	bash deploy/auth-smoke.sh

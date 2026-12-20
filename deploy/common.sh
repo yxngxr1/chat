@@ -1,7 +1,7 @@
 # Shared by the Bash commands invoked from the repository root.
 set -euo pipefail
 
-cluster=vtelegramme
+cluster=${LOCAL_CLUSTER:-vtelegramme}
 namespace=vtelegramme-local
 context="k3d-$cluster"
 release=chat

@@ -18,9 +18,20 @@ container = deployment.dig('template', 'spec', 'containers').first
 env = container.fetch('env').to_h { |v| [v['name'], v['value']] }
 check(deployment['replicas'] == (test ? 2 : 1), 'gateway replicas')
 check(env['CHAT_URI'] == "http://#{release}-api:8080", 'Chat Service URL')
-check(env['EVENTS_URI'] == (test ? "ws://#{release}-echo:8080" : nil), 'echo URL')
+enabled = test && auth == '1'
+check(env['EVENTS_URI'] == (enabled ? "ws://#{release}-delivery:8080" : nil), 'Delivery URL')
 %w[Service Deployment].each do |kind|
-  check(resources.key?([kind, "#{release}-echo"]) == test, "unexpected echo #{kind}")
+  check(!resources.key?([kind, "#{release}-echo"]), 'echo must not receive bearer tokens')
+  %w[delivery redis].each do |component|
+    check(resources.key?([kind, "#{release}-#{component}"]) == enabled, "unexpected #{component} #{kind}")
+  end
+end
+if enabled
+  delivery = resources.fetch(['Deployment', "#{release}-delivery"]).fetch('spec')
+  check(delivery['replicas'] == 2, 'Delivery replicas')
+  vars = delivery.dig('template', 'spec', 'containers', 0, 'env').to_h { |v| [v['name'], v] }
+  check(vars['EVENTS_ORIGIN']['value'] == env['EVENTS_ORIGIN'], 'Delivery Origin')
+  check(vars['REDIS_PASSWORD'].dig('valueFrom', 'secretKeyRef', 'name') == "#{release}-redis", 'Redis secret')
 end
 %w[startup readiness liveness].each do |probe|
   path = probe == 'readiness' ? 'readiness' : 'liveness'

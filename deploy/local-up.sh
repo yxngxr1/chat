@@ -28,7 +28,7 @@ start_cluster() {
   if jq -e --arg name "$cluster" 'any(.[]; .name == $name)' <<< "$clusters" >/dev/null; then
     k3d cluster start "$cluster"
   else
-    k3d cluster create --config deploy/k3d.yaml
+    k3d cluster create "$cluster" --config deploy/k3d.yaml
   fi
 
   expected_image=$(awk '$1 == "image:" {print $2}' deploy/k3d.yaml)
@@ -114,10 +114,10 @@ web_image=$(build_image frontend/web vtelegramme/chat-web-ui)
 gateway_image=$(build_image backend/gateway vtelegramme/gateway)
 images=("$chat_image" "$web_image" "$gateway_image")
 rendered=$(helm template "$release" deploy/chart "${values[@]}")
-if grep -Fxq "  name: $release-echo" <<< "$rendered"; then
-  echo_image=$(build_image deploy/gateway-test vtelegramme/gateway-echo)
-  images+=("$echo_image")
-  values+=(--set-string echo.image="$echo_image")
+if grep -Fxq "  name: $release-delivery" <<< "$rendered"; then
+  delivery_image=$(build_image backend/delivery vtelegramme/delivery)
+  images+=("$delivery_image")
+  values+=(--set-string delivery.image="$delivery_image")
 fi
 
 start_cluster
@@ -130,6 +130,10 @@ source deploy/auth-secrets.sh
 ensure_local_tls "$release-gateway-tls" chat.localhost
 if [[ "${AUTH:-0}" == 1 ]]; then
   ensure_auth_secrets
+  if [[ -n "${delivery_image:-}" && -z "$(kube get secret "$release-redis" --ignore-not-found -o name)" ]]; then
+    printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" |
+      kube create secret generic "$release-redis" --from-env-file=/dev/stdin
+  fi
 fi
 
 # Wait for the workloads first, then verify the route used by the browser.

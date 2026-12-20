@@ -23,7 +23,7 @@ def select(base, merge):
         'web': shared or changed('frontend/web/'),
         'helm': shared or changed('deploy/'),
     }
-    for job, entry in [('delivery', Path('delivery/go.mod')), ('gateway', Path('backend/gateway/gradlew'))]:
+    for job, entry in [('delivery', Path('backend/delivery/go.mod')), ('gateway', Path('backend/gateway/gradlew'))]:
         relevant = shared or changed(str(entry.parent) + '/')
         present = entry.is_file()
         if relevant and entry.parent.exists() and not present:

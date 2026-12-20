@@ -3,9 +3,9 @@ info:
   title: Chat Delivery — события WebSocket
   version: 1.0.0
   description: |
-    Проект протокола с точки зрения Delivery. После TLS клиент первым отправляет auth.
+    Протокол Go Delivery. После TLS клиент первым отправляет auth.
     Токен не передаётся в URL. До ready события не доставляются. Сервер шлёт ready
-    после подписки на канал пользователя. Истечение токена и ошибки авторизации
+    после подтверждения подписки Redis на канал пользователя. При разрыве Redis в демо сокет закрывается. Истечение токена и ошибки авторизации
     завершают сеанс. При reconnect нужна новая авторизация и догрузка через HTTP.
 defaultContentType: application/json
 servers:
@@ -68,8 +68,8 @@ components:
         protocol: { $ref: '#/components/schemas/Protocol' }
     MessageChanged:
       description: |
-        По eventId распознать повтор уведомления. Запросить изменения по сохранённому
-        курсору HTTP. Позиция уведомления не служит подтверждением применения данных.
+        По eventId распознать повтор уведомления. В демо обновить последнюю страницу
+        истории по HTTP. После SYNC-01 запрашивать изменения по курсору. Позиция уведомления не служит подтверждением применения данных.
       type: object
       required: [type, eventId, chatId, messageId, position, version]
       additionalProperties: false

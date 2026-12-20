@@ -16,6 +16,9 @@ spring:
 server.forward-headers-strategy: none
 management.endpoint.health.probes.enabled: true
 
+# The first WebSocket frame contains the bearer token.
+logging.level.org.springframework.cloud.gateway.filter.WebsocketRoutingFilter: ERROR
+
 gateway:
   chat-uri: ${CHAT_URI}
   events-uri: ${EVENTS_URI:}

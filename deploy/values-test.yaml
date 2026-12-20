@@ -1,7 +1,7 @@
 localDemo: true
 gateway:
   replicas: 2
-echo:
+delivery:
   enabled: true
 chat:
   legacyAuth: true

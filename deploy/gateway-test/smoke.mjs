@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { request } from 'node:https';
-import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
 
 const [, , directory, profile] = process.argv;
@@ -44,6 +43,7 @@ async function http(path, status, { base = origin, token, body, headers = {} } =
 }
 
 function handshake(url, expected, options = {}) {
+  const path = new URL(url).pathname;
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url, {
       ...(url.startsWith('wss:') && tls),
@@ -56,17 +56,17 @@ function handshake(url, expected, options = {}) {
       // Handling the rejection ourselves disables ws's automatic socket cleanup.
       upgrade.destroy();
       const code = response.statusCode;
-      if (code !== expected) return reject(new Error(url + ' returned ' + code + ', expected ' + expected));
-      console.log(code, url);
+      if (code !== expected) return reject(new Error(path + ' returned ' + code + ', expected ' + expected));
+      console.log(code, path);
       resolve();
     });
     socket.once('open', () => {
       if (expected !== 101) {
         socket.terminate();
-        reject(new Error('Unexpected upgrade at ' + url));
+        reject(new Error('Unexpected upgrade at ' + path));
         return;
       }
-      console.log(101, url);
+      console.log(101, path);
       resolve(socket);
     });
   });
@@ -98,20 +98,18 @@ async function checkLegacy(token) {
   }
 }
 
-async function checkEcho() {
+async function checkRejection(code, token) {
   const socket = await handshake(events, 101);
   try {
-    for (const delay of [0, 75000]) {
-      await sleep(delay);
-      assert.equal(socket.readyState, WebSocket.OPEN);
-      const id = randomUUID();
-      const reply = frame(socket);
-      socket.send(id);
-      assert.equal(await reply, id);
-      console.log('PASS echo after ' + delay / 1000 + ' s');
-    }
+    const reply = frame(socket);
+    const closed = once(socket, 'close', { signal: AbortSignal.timeout(12000) });
+    if (token) socket.send(JSON.stringify({ type: 'auth', protocol: 1, token }));
+    const result = JSON.parse(await reply);
+    assert.ok(result.type === 'error' && result.code === code, 'Unexpected auth response');
+    await closed;
+    console.log('PASS', code);
   } finally {
-    socket.close();
+    socket.terminate();
   }
 }
 
@@ -150,7 +148,9 @@ if (test) {
   await http('/api/users/me', 404, { base: auth });
   await handshake('wss://auth.localhost:8443/ws/events', 404, keycloak);
   await handshake(events, 404, { origin: 'https://invalid.test' });
-  await checkEcho();
+  await handshake(events + '?probe=1', 404);
+  await checkRejection('unauthorized', 'invalid');
+  await checkRejection('auth_timeout');
 } else {
   await handshake(events, 404);
 }

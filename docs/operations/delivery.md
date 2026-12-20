@@ -8,7 +8,7 @@
 | Образ бэкенда | `docker build -t chat-service:local backend/chat` из корня собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../backend/chat/Dockerfile) |
 | Angular | Из `frontend/web/` выполнить `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. Для HTTP-ошибок из `frontend/web/` выполнить `npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/**/*.http-errors.spec.ts'`. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](../../frontend/web/package.json) · [Конфигурация](../../frontend/web/angular.json) · [Dockerfile](../../frontend/web/Dockerfile) |
 | API Gateway | JDK 21, Kotlin 2.3.21, Gradle Wrapper 8.14.9, Spring Boot 4.1.4 и Spring Cloud 2025.1.6. В `backend/gateway/` выполнить `sh gradlew clean build`, из корня — `docker build -t gateway:local backend/gateway`. [Сборка](../../backend/gateway/build.gradle.kts) · [Dockerfile](../../backend/gateway/Dockerfile) |
-| Состав версии | Локальный k3d маркирует образы Chat, Gateway, Angular и тестового echo полным SHA текущего коммита. Echo собирается только в test. [Версии](../repositories.md) |
+| Состав версии | Локальный k3d маркирует образы Chat, Gateway, Angular и Go Delivery полным SHA текущего коммита. Delivery собирается в test с AUTH=1. [Версии](../repositories.md) |
 
 ### Проверка времени и переход на V1
 
@@ -66,7 +66,7 @@ done
 | `backend/contracts/`, `Makefile`, `.github/workflows/`, `ci/` | Все присутствующие компоненты, контракты и Helm. |
 | `deploy/` | `bash deploy/check-chart.sh` из корня проверяет Helm с local и test, с Keycloak и без него, маршруты, соответствие Service, пробы и настройки OIDC-клиента. Нужны Helm, jq и Ruby со стандартным YAML. |
 | `backend/gateway/` | Сборка, тесты и образ Gateway по таблице выше. Для обновления зависимостей выполнить `sh gradlew clean build --write-locks`, проверить [gradle.lockfile](../../backend/gateway/gradle.lockfile) и повторить сборку без записи версий. |
-| `delivery/` | После появления модуля выполнить в его каталоге `go test -race ./...` с версией из go.mod. |
+| `backend/delivery/` | С Go 1.27.5 и тестовым Redis выполнить в каталоге модуля `TEST_REDIS_ADDR=127.0.0.1:6379 go test -race ./...`. Без переменной тест с Redis пропускается. CI запускает Redis и собирает образ командой `docker build -t delivery:local backend/delivery` из корня. |
 
 Для изменения зависимостей Chat из `backend/chat/` выполните `sh gradlew clean test bootJar --write-locks`, проверьте diff [gradle.lockfile](../../backend/chat/gradle.lockfile) и добавьте его вместе с изменением сборки. Повторите команду без `--write-locks`. Зафиксированы compile/runtime classpath и обработчики аннотаций основных и тестовых исходников. При обычной сборке отсутствующая или неполная блокировка останавливает Gradle.
 

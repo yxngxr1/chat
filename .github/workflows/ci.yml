@@ -114,6 +114,11 @@ jobs:
       - *upload
 
   delivery:
+    services:
+      redis:
+        image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports:
+          - 6379:6379
     needs: plan
     if: fromJSON(needs.plan.outputs.selected).delivery
     runs-on: ubuntu-24.04
@@ -121,11 +126,15 @@ jobs:
       - *checkout
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: delivery/go.mod
+          go-version-file: backend/delivery/go.mod
           cache: false
       - id: test
-        working-directory: delivery
+        working-directory: backend/delivery
+        env:
+          TEST_REDIS_ADDR: 127.0.0.1:6379
         run: go test -race ./...
+      - id: image
+        run: docker build -t delivery:local backend/delivery
       - *report
       - *upload
 

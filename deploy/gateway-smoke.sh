@@ -40,15 +40,15 @@ check_service api "$replicas"
 check_service web 1
 kube get secret "$release-gateway-tls" -o go-template='{{index .data "ca.crt" | base64decode}}' > "$run_dir/chat.crt"
 if [[ $replicas == 2 ]]; then
-  check_service echo 1
+  check_service delivery 2
+  check_service redis 1
   check_service keycloak 1
   jq -e --arg service "$release-keycloak" '
     any(.items[].spec.rules[]; .host == "auth.localhost" and
       any(.http.paths[]; .path == "/" and .backend.service.name == $service))' "$run_dir/ingresses.json" >/dev/null
   kube get secret "$release-keycloak-tls" -o go-template='{{index .data "ca.crt" | base64decode}}' > "$run_dir/auth.crt"
 else
-  echo_resources=$(kube get "service/$release-echo" "deployment/$release-echo" --ignore-not-found -o name)
-  [[ -z "$echo_resources" ]] || fail "Echo in local"
+  [[ -z "$(kube get service "$release-delivery" --ignore-not-found -o name)" ]] || fail "Delivery in local"
 fi
 
 node deploy/gateway-test/smoke.mjs "$run_dir" "${PROFILE:-test}"

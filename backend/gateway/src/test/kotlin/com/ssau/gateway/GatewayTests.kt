@@ -47,7 +47,10 @@ class GatewayTests {
             }.bindNow()
         private val echo = HttpServer.create().host("127.0.0.1").port(0)
             .route { routes ->
-                routes.ws("/ws/events") { input, output -> output.sendString(input.receive().asString()) }
+                routes.ws("/ws/events") { input, output ->
+                    val origin = input.headers().get("Origin")
+                    output.sendString(input.receive().asString().map { "$origin $it" })
+                }
             }.bindNow()
 
         @JvmStatic
@@ -115,9 +118,9 @@ class GatewayTests {
         assertEquals(200, http("/actuator/health/liveness").statusCode())
     }
 
-    private fun handshake(path: String, proto: String = "wss", origin: String = "https://chat.localhost:8443",
+    private fun handshake(path: String, proto: String = "wss", origin: String? = "https://chat.localhost:8443",
                           listener: WebSocket.Listener = object : WebSocket.Listener {}) =
-        client.newWebSocketBuilder().header("Origin", origin)
+        client.newWebSocketBuilder().apply { origin?.let { header("Origin", it) } }
             .header("X-Forwarded-Proto", proto)
             .buildAsync(URI("ws://127.0.0.1:$port$path"), listener).get(5, TimeUnit.SECONDS)
 
@@ -125,7 +128,7 @@ class GatewayTests {
     fun rejectsUpgradesBeforeConnectingToChat() {
         val before = chatCalls.get()
         for (path in listOf("/api", "/api/users/me", "/v3/api-docs", "/v3/api-docs/config",
-            "/ws/events/", "/ws/events/extra", "/ws/info")) {
+            "/ws/events?probe=1", "/ws/events/", "/ws/events/extra", "/ws/info")) {
             val failure = assertThrows(ExecutionException::class.java) { handshake(path) }
             assertEquals(404, (failure.cause as WebSocketHandshakeException).response.statusCode(), path)
         }
@@ -143,8 +146,13 @@ class GatewayTests {
 
     @Test
     fun relaysFramesOnExactPath() {
+        checkRelay(null)
+        checkRelay("https://chat.localhost:8443")
+    }
+
+    private fun checkRelay(origin: String?) {
         val reply = CompletableFuture<String>()
-        val connection = handshake("/ws/events", listener = object : WebSocket.Listener {
+        val connection = handshake("/ws/events", origin = origin, listener = object : WebSocket.Listener {
             override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletableFuture<*>? {
                 reply.complete(data.toString())
                 return null
@@ -152,7 +160,7 @@ class GatewayTests {
         })
         try {
             connection.sendText("gateway-test", true).get(5, TimeUnit.SECONDS)
-            assertEquals("gateway-test", reply.get(5, TimeUnit.SECONDS))
+            assertEquals("https://chat.localhost:8443 gateway-test", reply.get(5, TimeUnit.SECONDS))
         } finally {
             connection.sendClose(WebSocket.NORMAL_CLOSURE, "done")
         }

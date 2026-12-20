@@ -27,9 +27,11 @@ spec:
           env:
             - name: CHAT_URI
               value: http://{{ .Release.Name }}-api:8080
-            {{- if .Values.echo.enabled }}
+            {{- if and .Values.delivery.enabled .Values.auth.enabled }}
             - name: EVENTS_URI
-              value: ws://{{ .Release.Name }}-echo:8080
+              value: ws://{{ .Release.Name }}-delivery:8080
+            - name: EVENTS_ORIGIN
+              value: {{ .Values.delivery.origin | quote }}
             {{- end }}
           startupProbe:
             httpGet:
