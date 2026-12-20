@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+bash deploy/test-local-up.sh
+
 helm lint deploy/chart
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
   for enabled in 0 1; do

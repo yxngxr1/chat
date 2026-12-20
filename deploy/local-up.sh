@@ -54,20 +54,48 @@ ensure_credentials() {
 }
 
 check_chat_schema() {
-  local pod="$release-db-0" state
-  state=$(kube get pod "$pod" --ignore-not-found -o name)
-  [[ -n "$state" ]] || return 0
-  kube wait --for=condition=Ready "pod/$pod" --timeout=3m
-  # DB-01 deliberately refuses an automatic baseline on pre-Flyway volumes.
+  local pod="$release-db-0" state claim replicas pods
+  local unavailable="Cannot verify the Chat database. Restore access to the existing PostgreSQL pod before upgrading (docs/operations/local.md)."
+  state=$(kube get pod "$pod" --ignore-not-found -o name) || fail "$unavailable"
+  if [[ -z "$state" ]]; then
+    claim=$(kube get pvc "data-$pod" --ignore-not-found -o name) || fail "$unavailable"
+    [[ -z "$claim" ]] || fail "$unavailable"
+    return 0
+  fi
+  kube wait --for=condition=Ready "pod/$pod" --timeout=3m || fail "$unavailable"
   state=$(kube exec -i "$pod" -- sh -ec '
-    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1
+    psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1
   ' <<'SQL'
-SELECT to_regclass('public.flyway_schema_history') IS NOT NULL
-    OR NOT EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public');
+SELECT to_regclass('public.flyway_schema_history') IS NOT NULL AS managed \gset
+\if :managed
+SELECT CASE
+    WHEN bool_or(version = '2' AND success) THEN 'v2'
+    WHEN bool_or(version = '1' AND success) THEN 'v1'
+    ELSE 'unknown' END
+FROM public.flyway_schema_history;
+\else
+SELECT CASE WHEN EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN 'legacy' ELSE 'empty' END;
+\endif
 SQL
-)
-  [[ "$state" == t ]] || fail "Old Chat database. Keep this PVC and use a clean k3d cluster (see docs/operations/local.md)."
+) || fail "$unavailable"
+  case "$state" in
+    empty|v2) return 0 ;;
+    legacy) fail "Old Chat database. Keep this PVC and use a clean k3d cluster (see docs/operations/local.md)." ;;
+    v1) ;;
+    *) fail "$unavailable" ;;
+  esac
+
+  # RollingUpdate can leave a V1 writer running after the new pod migrates the database.
+  # Check desired replicas as well as terminating pods. Do not scale the deployment here.
+  replicas=$(kube get deployment "$release-api" --ignore-not-found -o jsonpath='{.spec.replicas}') || fail "$unavailable"
+  pods=$(kube get pods -l "app=$release-api" -o name) || fail "$unavailable"
+  if [[ -n "$pods" || ( -n "$replicas" && "$replicas" != 0 ) ]]; then
+    fail "V1 to V2 requires stopped Chat writers. Scale $release-api to zero, wait for all pods to exit and back up the database (docs/operations/local.md)."
+  fi
 }
+
+# Allow the upgrade check to be tested with stubbed Kubernetes and Helm commands.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 check_tools
 values=(-f "${VALUES:-deploy/values-local.yaml}")
