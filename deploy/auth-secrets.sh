@@ -21,22 +21,24 @@ ensure_auth_secrets() {
     printf 'KC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$admin_password" |
       kube create secret generic "$admin" --from-env-file=/dev/stdin
   fi
-  if [[ -z "$(kube get secret "$tls" --ignore-not-found -o name)" ]]; then
-    create_auth_tls "$tls"
-  fi
+  ensure_local_tls "$tls" auth.localhost
 }
 
-create_auth_tls() {
-  local ca="$run_dir/ca" leaf="$run_dir/tls"
+ensure_local_tls() {
+  local secret=$1 host=$2 existing
+  existing=$(kube get secret "$secret" --ignore-not-found -o name)
+  [[ -z "$existing" ]] || return 0
+  mkdir "$run_dir/$host"
+  local ca="$run_dir/$host/ca" leaf="$run_dir/$host/tls"
   openssl req -new -x509 -newkey rsa:3072 -nodes -days 365 -sha256 \
-    -subj '/CN=VTelegramme local test CA' -keyout "$ca.key" -out "$ca.crt" \
+    -subj "/CN=VTelegramme $host test CA" -keyout "$ca.key" -out "$ca.crt" \
     -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign" 2>"$run_dir/ca.log"
-  openssl req -new -newkey rsa:2048 -nodes -subj '/CN=auth.localhost' \
+  openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$host" \
     -keyout "$leaf.key" -out "$leaf.csr" 2>"$run_dir/leaf.log"
-  printf '%s\n' 'subjectAltName=DNS:auth.localhost' 'basicConstraints=critical,CA:FALSE' \
+  printf '%s\n' "subjectAltName=DNS:$host" 'basicConstraints=critical,CA:FALSE' \
     'extendedKeyUsage=serverAuth' > "$leaf.ext"
   openssl x509 -req -in "$leaf.csr" -CA "$ca.crt" -CAkey "$ca.key" -CAcreateserial \
     -extfile "$leaf.ext" -days 364 -sha256 -out "$leaf.crt"
-  kube create secret generic "$1" --type=kubernetes.io/tls \
+  kube create secret generic "$secret" --type=kubernetes.io/tls \
     --from-file="$leaf.key" --from-file="$leaf.crt" --from-file="$ca.crt"
 }

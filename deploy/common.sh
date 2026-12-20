@@ -30,6 +30,10 @@ local_helm() {
   helm "$@" --kube-context "$context" --namespace "$namespace"
 }
 
+forward_tls() {
+  kubectl --context "$context" -n kube-system port-forward --address 127.0.0.1 svc/traefik 8443:443
+}
+
 wait_for_ingress() {
   local attempt
   for ((attempt = 0; attempt < 90; attempt++)); do

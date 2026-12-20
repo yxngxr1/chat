@@ -2,7 +2,9 @@
 set -euo pipefail
 
 helm lint deploy/chart
+helm template chat deploy/chart | ruby deploy/check-gateway.rb chat default 0
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
+  profile=${values#deploy/values-}
   for enabled in 0 1; do
     args=(-f "$values")
     if [[ $enabled == 1 ]]; then
@@ -10,6 +12,8 @@ for values in deploy/values-local.yaml deploy/values-test.yaml; do
     fi
     helm lint deploy/chart "${args[@]}"
     rendered=$(helm template chat deploy/chart "${args[@]}")
+    ruby deploy/check-gateway.rb chat "${profile%.yaml}" "$enabled" <<< "$rendered"
+    helm template other deploy/chart "${args[@]}" | ruby deploy/check-gateway.rb other "${profile%.yaml}" "$enabled"
     if [[ $enabled == 1 ]]; then
       grep -Fq 'name: chat-keycloak-db' <<< "$rendered"
       grep -Fq 'host: auth.localhost' <<< "$rendered"
