@@ -41,11 +41,13 @@
 | Discovery внутри namespace | `http://chat-keycloak:8080/realms/vtelegramme/.well-known/openid-configuration` |
 | Внутренний `jwks_uri` | `http://chat-keycloak:8080/realms/vtelegramme/protocol/openid-connect/certs` |
 
-В pod задавайте адрес JWKS явно вместе с публичным issuer. Имя `auth.localhost` разрешается в loopback самого pod. Внутренний HTTP допустим только в локальном k3d. Выход из выбранной сессии запрещает её дальнейший refresh. Подписанный access token может оставаться пригодным до `exp`. Отзыв активного WSS относится к AUTH-03.
+В pod задавайте адрес JWKS явно вместе с публичным issuer. Имя `auth.localhost` разрешается в loopback самого pod. Внутренний HTTP допустим только в локальном k3d. Выход из выбранной сессии запрещает её дальнейший refresh. Подписанный access token может оставаться пригодным до `exp`. В демо клиент закрывает WSS при выходе, сервер прекращает выдачу по истечении токена.
 
 ## План
 
-[AUTH-03](../backlog/identity/AUTH-03.md) переводит браузер на OIDC и получение внутреннего ID из `/api/users/me`. Отзыв конкретной сессии по `sid` остаётся в этой задаче.
+[AUTH-03](../backlog/identity/AUTH-03.md) переводит браузер на OIDC и получение внутреннего ID из `/api/users/me`. Управление устройствами и принудительный отзыв сессии по `sid` отложены до завершения демо.
+
+### После демо
 
 Стартуем с пустой БД. Keycloak отвечает за регистрацию, вход, смену логина, почты и пароля, выдачу токенов и управление сессиями. Angular использует OpenID Connect Authorization Code с PKCE. Браузер открывает `auth.example` через общий публичный балансировщик и Ingress. Ingress маршрутизирует OIDC-запросы в Keycloak, затем Keycloak возвращает браузер на зарегистрированный redirect URI приложения. Обмен кода на токены идёт через тот же auth-домен. [Схема входа](../operations/environments.md#отказоустойчивый-production) У пользователя есть Account Console, у администратора — Admin Console. MFA остаётся отдельной возможностью.
 
