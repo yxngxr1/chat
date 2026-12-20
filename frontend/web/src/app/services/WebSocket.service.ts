@@ -1,58 +1,80 @@
-// src/app/services/websocket.service.ts
 import { Injectable } from '@angular/core';
-import { Client, StompSubscription } from '@stomp/stompjs';
-import SockJS from "sockjs-client"
+import { Client } from '@stomp/stompjs';
+import SockJS from 'sockjs-client';
 import { Subject, Subscription } from 'rxjs';
 import { environment } from '../../environment';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MessageDTO } from '../api';
-import { StorageService } from './storage.service';
+import { AuthService } from './auth.service';
 
-@Injectable({
-  providedIn: 'root'
-})
+@Injectable({ providedIn: 'root' })
 export class WebSocketService {
-  private stompClient: Client | undefined;
-  private messageSubject = new Subject<MessageDTO>();
-  private token: string | null = null;
-  private messageSubscription: StompSubscription | null | undefined = undefined;
+  private readonly messageSubject = new Subject<MessageDTO>();
+  private changes?: Subscription;
+  private client?: Client;
+  private token?: string;
+  private generation = 0;
+  private stopped = Promise.resolve();
 
-  audio = new Audio();
-  constructor(
-    private snackBar: MatSnackBar,
-    private storageService: StorageService,
-  ) { }
+  constructor(private snackBar: MatSnackBar, private auth: AuthService) {}
 
-  private loadToken() {
-    this.token = this.storageService.getItem('accessToken') || null;
-    if (!this.token) {
-      console.warn('⚠️ Токен не найден! Убедись, что пользователь аутентифицирован.');
-    }
+  connect(userId: number): void {
+    this.disconnect();
+    this.changes = this.auth.accessToken$.subscribe(token => {
+      this.stop();
+      const version = this.generation;
+      if (!this.auth.matches(token, userId)) return;
+      void this.stopped.then(() => {
+        const current = () => version === this.generation && this.auth.matches(token, userId);
+        if (!current()) return;
+        const client = new Client({
+          webSocketFactory: () => new SockJS(`${environment.apiUrl}/ws`),
+          beforeConnect: () => {
+            if (!current()) {
+              void client.deactivate({ force: true });
+              return;
+            }
+            client.connectHeaders = { Authorization: 'Bearer ' + this.auth.getAccessToken() };
+          },
+          onConnect: () => {
+            if (!current()) return;
+            client.subscribe(`/user/${userId}/queue/messages`, frame => {
+              if (current()) this.handleIncomingMessage(frame, userId);
+            });
+          }
+        });
+        this.token = token;
+        this.client = client;
+        client.activate();
+      });
+    });
   }
 
-  connect(userId: number) {
-    this.loadToken();
+  private stop(): void {
+    ++this.generation;
+    if (this.client) this.stopped = this.client.deactivate({ force: true });
+    this.client = undefined;
+    this.token = undefined;
+  }
 
-    const socket = new SockJS(`${environment.apiUrl}/ws`);
+  disconnect(): void {
+    this.changes?.unsubscribe();
+    this.stop();
+  }
 
-    this.stompClient = new Client({
-      webSocketFactory: () => socket,
-      connectHeaders: {
-        Authorization: `Bearer ${this.token}`,
-      },
-      debug: () => {},
-      onConnect: () => {
-        console.log('Connected to WebSocket');
-        this.messageSubscription = this.stompClient?.subscribe(`/user/${userId}/queue/messages`, (message) => {
-          this.handleIncomingMessage(message, userId);
-        });
-      },
-      onStompError: () => {
-        console.error('STOMP error');
-      }
-    });
-
-    this.stompClient.activate();
+  sendMessage(payload: { senderId: number | null, chatId: number | null, content: string }): boolean {
+    if (!navigator.onLine || payload.senderId === null || payload.chatId === null ||
+        !this.token || !this.auth.matches(this.token, payload.senderId) || !this.client?.connected) {
+      this.snackBar.open('Нет соединения с чатом. Текст сохранён.', 'Закрыть', { duration: 3000 });
+      return false;
+    }
+    try {
+      this.client.publish({ destination: '/app/chat', body: JSON.stringify(payload) });
+      return true;
+    } catch {
+      this.snackBar.open('Не удалось отправить сообщение. Текст сохранён.', 'Закрыть', { duration: 3000 });
+      return false;
+    }
   }
 
   private handleIncomingMessage(message: any, userId: number): void {
@@ -76,28 +98,6 @@ export class WebSocketService {
             verticalPosition: 'top',
             horizontalPosition: 'center'
         });
-    }
-  }
-
-  disconnect() {
-    if (this.messageSubscription) {
-      this.messageSubscription.unsubscribe();
-      this.messageSubscription = null;
-    }
-    this.stompClient?.deactivate();
-  }
-
-  sendMessage(_destination: string, payload: any) {
-    // @ts-ignore
-    if (this.stompClient.connected) {
-      // @ts-ignore
-      this.stompClient.publish({
-        destination: `/app/chat`,  // Путь для сообщения
-        body: JSON.stringify(payload),  // Тело сообщения
-        headers: {}  // Дополнительные заголовки (если необходимо)
-      });
-    } else {
-      console.error('Cannot send message, WebSocket not connected');
     }
   }
 

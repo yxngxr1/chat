@@ -69,15 +69,7 @@ export class HeaderComponent implements OnInit {
   }
 
   openProfileDialog(user: UserDTO) {
-    const dialogRef = this.dialog.open(UserDetailsDialogComponent, {
-      data: { user: user }
-    });
-
-    dialogRef.afterClosed().subscribe((profile: UserDTO) => {
-      if (profile) {
-        this.authService.setUser(profile);
-      }
-    });
+    this.dialog.open(UserDetailsDialogComponent, { data: { user } });
   }
 
   openSidenav() {
