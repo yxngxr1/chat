@@ -144,7 +144,7 @@ local_helm upgrade --install "$release" deploy/chart \
   --wait --timeout 8m
 wait_for_ingress
 echo "UI, REST and SockJS: http://localhost:8081"
-echo "Run make local-tls for https://chat.localhost:8443"
+echo "TLS: https://chat.localhost:8443 (run make local-tls on older clusters)"
 if [[ "${AUTH:-0}" == 1 ]]; then
-  echo "The same port forward serves https://auth.localhost:8443"
+  echo "Keycloak: https://auth.localhost:8443"
 fi

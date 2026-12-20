@@ -2,6 +2,8 @@
 
 Мессенджер для личных и групповых чатов. Chat на Spring Boot хранит переписку в PostgreSQL и доставляет сообщения по WebSocket. Исходники Chat находятся в `backend/chat/`, API Gateway — в `backend/gateway/`, Angular — в `frontend/web/`. Чтобы поднять стенд k3d, выполните `make local-up` из корня.
 
+[Go Delivery](backend/delivery) работает в [профиле test с Keycloak](docs/operations/local.md#gateway-в-k3d). Команда `make local-delivery-smoke` проверяет уведомления из Redis через Gateway по WSS. До подключения издателя Chat и Angular основной клиент использует STOMP.
+
 **[Запустить мессенджер локально →](docs/operations/local.md)** · [Карта кода](docs/repositories.md)
 
 ## Архитектура
