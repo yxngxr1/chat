@@ -13,6 +13,8 @@ flowchart LR
     Java -->|JPA и JDBC| PG[("PostgreSQL")]
 ```
 
+В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. Отдельный путь WSS для событий пока работает с тестовым echo. При включённом Keycloak OIDC доступен через свой TLS-хост.
+
 ## Целевая схема
 
 **План.** У браузера один публичный вход для приложения и идентификации. Ingress направляет `auth.example` в Keycloak, фронтенд — в Web UI, а прикладные запросы — в API Gateway. Имена доменов на схемах условные.

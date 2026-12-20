@@ -1,3 +1,7 @@
 localDemo: true
+gateway:
+  replicas: 2
+echo:
+  enabled: true
 chat:
   replicas: 2

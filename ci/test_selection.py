@@ -54,17 +54,24 @@ class Selection(unittest.TestCase):
         self.check('delivery')
         self.commit('delivery/test.go')
         self.check('delivery')
-        self.commit('gateway/gradlew')
+        self.commit('backend/gateway/gradlew')
+        self.check('gateway')
+        self.commit('backend/gateway/src/Main.kt')
         self.check('gateway')
         self.commit('backend/contracts/asyncapi.yaml')
         self.check('java', 'contracts', 'delivery', 'gateway', 'web', 'helm')
-        git('mv', 'backend/chat/file', 'gateway/file')
+        git('mv', 'backend/chat/file', 'backend/gateway/file')
         self.commit('docs/move')
         self.check('java', 'contracts', 'gateway')
         self.commit('delivery/new.go')
         Path('delivery/go.mod').unlink()
         self.commit('docs/missing')
         with self.assertRaises(ValueError):
+            select(self.base, 'HEAD')
+
+    def test_missing_gateway_wrapper(self):
+        self.commit('backend/gateway/build.gradle.kts')
+        with self.assertRaisesRegex(ValueError, 'Missing backend/gateway/gradlew'):
             select(self.base, 'HEAD')
 
     def test_missing_revision(self):
@@ -75,8 +82,8 @@ class Selection(unittest.TestCase):
         git('switch', '-qc', 'pr')
         self.commit('backend/chat/file', 'one\ntwo\nthree\nfour\n')
         git('switch', '-q', 'main')
-        self.commit('gateway/gradlew')
-        git('mv', 'backend/chat/file', 'gateway/file')
+        self.commit('backend/gateway/gradlew')
+        git('mv', 'backend/chat/file', 'backend/gateway/file')
         self.base = self.commit('docs/move')
         git('merge', '--no-ff', '-qm', 'merge', 'pr')
         self.check('gateway')

@@ -49,7 +49,7 @@ def main():
     steps = json.loads(os.environ['STEPS'])
     report['steps'] = {key: step['outcome'] for key, step in steps.items() if not key.startswith('__')}
     if job in ('java', 'contracts', 'gateway'):
-        module = 'gateway' if job == 'gateway' else 'backend/chat'
+        module = 'backend/gateway' if job == 'gateway' else 'backend/chat'
         task = 'exportOpenApi' if job == 'contracts' else 'test'
         junit(Path(module, 'build/test-results', task), out / 'junit.xml')
     if job == 'web' and (temp / 'karma.log').exists():

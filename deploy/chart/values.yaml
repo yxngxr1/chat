@@ -1,3 +1,10 @@
+gateway:
+  image: vtelegramme/gateway:local
+  replicas: 1
+  tlsSecret: chat-gateway-tls
+echo:
+  enabled: false
+  image: vtelegramme/gateway-echo:local
 chat:
   image: vtelegramme/chat-service:local
   replicas: 1
