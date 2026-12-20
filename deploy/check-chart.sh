@@ -13,6 +13,12 @@ grep -Fq 'key: CHAT_KEYCLOAK_CLIENT_SECRET' <<< "$oidc"
 grep -Fq 'CHAT_KEYCLOAK_SERVER: "http://chat-keycloak:8080"' <<< "$oidc"
 if grep -Eq 'JWT_SECRET_KEY|legacy-auth|CHAT_DEMO_' <<< "$oidc"; then exit 1; fi
 ruby deploy/check-gateway.rb chat default 1 <<< "$oidc"
+publisher=(-f deploy/values-test.yaml -f deploy/values-oidc.yaml)
+helm template chat deploy/chart "${publisher[@]}" | ruby deploy/check-gateway.rb chat oidc 1
+if helm template chat deploy/chart "${publisher[@]}" --set chat.replicas=2 >/dev/null 2>&1; then
+  echo 'Only one outbox publisher is supported' >&2
+  exit 1
+fi
 helm template chat deploy/chart --set chat.legacyAuth=true | ruby deploy/check-gateway.rb chat default 0
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
   profile=${values#deploy/values-}

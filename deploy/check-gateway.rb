@@ -11,7 +11,7 @@ def check(condition, message)
   abort "Gateway chart: #{message}" unless condition
 end
 
-test = profile == 'test'
+test = %w[test oidc].include?(profile)
 name = "#{release}-gateway"
 deployment = resources.fetch(['Deployment', name]).fetch('spec')
 container = deployment.dig('template', 'spec', 'containers').first
@@ -19,6 +19,16 @@ env = container.fetch('env').to_h { |v| [v['name'], v['value']] }
 check(deployment['replicas'] == (test ? 2 : 1), 'gateway replicas')
 check(env['CHAT_URI'] == "http://#{release}-api:8080", 'Chat Service URL')
 enabled = test && auth == '1'
+chat = resources.fetch(['Deployment', "#{release}-api"]).fetch('spec')
+publisher = chat.dig('template', 'spec', 'containers', 0, 'env').select { |v| v['name'].start_with?('CHAT_PUBLISHER_') }
+if profile == 'oidc'
+  settings = publisher.to_h { |v| [v['name'], v] }
+  check(chat['replicas'] == 1, 'one publisher')
+  check(settings['CHAT_PUBLISHER_HOST']['value'] == "#{release}-redis", 'publisher host')
+  check(settings['CHAT_PUBLISHER_PASSWORD'].dig('valueFrom', 'secretKeyRef', 'name') == "#{release}-redis", 'publisher secret')
+else
+  check(publisher.empty?, 'unexpected publisher')
+end
 check(env['EVENTS_URI'] == (enabled ? "ws://#{release}-delivery:8080" : nil), 'Delivery URL')
 %w[Service Deployment].each do |kind|
   check(!resources.key?([kind, "#{release}-echo"]), 'echo must not receive bearer tokens')
@@ -31,6 +41,7 @@ if enabled
   check(delivery['replicas'] == 2, 'Delivery replicas')
   vars = delivery.dig('template', 'spec', 'containers', 0, 'env').to_h { |v| [v['name'], v] }
   check(vars['EVENTS_ORIGIN']['value'] == env['EVENTS_ORIGIN'], 'Delivery Origin')
+  check(settings['CHAT_PUBLISHER_ENVIRONMENT']['value'] == vars['CHANNEL_ENV']['value'], 'publisher channel') if profile == 'oidc'
   check(vars['REDIS_PASSWORD'].dig('valueFrom', 'secretKeyRef', 'name') == "#{release}-redis", 'Redis secret')
 end
 %w[startup readiness liveness].each do |probe|

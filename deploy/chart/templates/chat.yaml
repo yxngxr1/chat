@@ -52,6 +52,20 @@ spec:
                 secretKeyRef:
                   name: {{ required "chat.deletionSecret is required for Keycloak" .Values.chat.deletionSecret | quote }}
                   key: CHAT_KEYCLOAK_CLIENT_SECRET
+            {{- if and .Values.delivery.enabled .Values.auth.enabled }}
+            {{- if ne (int .Values.chat.replicas) 1 }}
+            {{- fail "The outbox publisher requires one Chat replica" }}
+            {{- end }}
+            - name: CHAT_PUBLISHER_HOST
+              value: {{ .Release.Name }}-redis
+            - name: CHAT_PUBLISHER_ENVIRONMENT
+              value: {{ .Values.delivery.channelEnv | quote }}
+            - name: CHAT_PUBLISHER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-redis
+                  key: REDIS_PASSWORD
+            {{- end }}
             {{- end }}
           startupProbe:
             httpGet:

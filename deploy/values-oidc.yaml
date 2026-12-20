@@ -3,5 +3,6 @@ localDemo: false
 auth:
   enabled: true
 chat:
+  replicas: 1
   legacyAuth: false
   deletionSecret: chat-deletion
