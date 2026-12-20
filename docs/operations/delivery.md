@@ -4,7 +4,7 @@
 
 | Что собрать или проверить | Точка входа |
 |---|---|
-| Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. Для [тестов записи](../../backend/chat/src/test/java/com/ssau/chat/ChatWriteTests.java) нужен Docker с доступом к PostgreSQL 17.9 через Testcontainers. Из `backend/chat/` выполнить `sh gradlew clean test bootJar`. Тесты сами запускают БД без локального `.env`. [Проверка старта](../../backend/chat/src/test/java/com/ssau/chat/MigrationTests.java) охватывает V1, повторный запуск и отказ на старой схеме. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../backend/chat/build.gradle.kts) · [Тест](../../backend/chat/src/test/java/com/ssau/chat/ChatApplicationTests.java) |
+| Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. Для [тестов записи](../../backend/chat/src/test/java/com/ssau/chat/ChatWriteTests.java) нужен Docker с доступом к PostgreSQL 17.9 через Testcontainers. Из `backend/chat/` выполнить `sh gradlew clean test bootJar`. Тесты сами запускают БД без локального `.env`. [Проверка старта](../../backend/chat/src/test/java/com/ssau/chat/MigrationTests.java) охватывает чистую установку, переход с заполненной V1 на V2, откат при ошибке миграции, повторный запуск и отказ на старой схеме. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../backend/chat/build.gradle.kts) · [Тест](../../backend/chat/src/test/java/com/ssau/chat/ChatApplicationTests.java) |
 | Образ бэкенда | `docker build -t chat-service:local backend/chat` из корня собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../backend/chat/Dockerfile) |
 | Angular | Из `frontend/web/` выполнить `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. Для HTTP-ошибок из `frontend/web/` выполнить `npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/**/*.http-errors.spec.ts'`. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](../../frontend/web/package.json) · [Конфигурация](../../frontend/web/angular.json) · [Dockerfile](../../frontend/web/Dockerfile) |
 | Состав версии | Оба Docker-контекста находятся в одном дереве. Локальный k3d маркирует оба образа полным SHA текущего коммита. [Версии](../repositories.md) |
@@ -20,6 +20,14 @@ done
 ```
 
 Выпускайте сервер и Angular вместе. Старый клиент может отправить дату без зоны, и сервер вернёт 400. Для первого перехода нужны отдельный том, новый ключ JWT и повторный вход. При откате восстановите прежний комплект. [Инструкция для локального стенда](local.md#переход-со-старой-локальной-бд)
+
+### Переход на V2 и откат
+
+При первом обновлении [остановите запись и сохраните копию V1](local.md#первое-обновление-с-flyway-v1-до-v2). Старый Chat не заполняет обязательные поля при отправке, а его PUT и DELETE обходят журнал. Смешанный запуск этих двух версий опасен. [Тест скрипта обновления](../../deploy/test-local-up.sh) входит в `bash deploy/check-chart.sh` и заменяет команды кластера подставными ответами.
+
+- При ошибке транзакции V2 PostgreSQL вернётся к V1. Проверьте историю Flyway и данные, устраните причину и повторите запуск. Схему без истории Flyway не помечайте как V1.
+- Если V2 уже зафиксирована, до возобновления записи можно вернуть предыдущую сборку вместе с проверенной копией V1. Сохраните том V2 отдельно.
+- После появления новых записей сохраняйте текущую БД. Выпустите исправление или верните образ, совместимый с установленной схемой и журналом. Откат Helm сам по себе схему не меняет. В [N4](coverage.md#нагрузка-обрывы-отказ-и-восстановление) проверьте чтение сообщения, записанного перед откатом, и появление новой пары журнала и outbox при следующей отправке.
 
 ### Проверка контрактов
 
