@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ssau.chat.dto.Message.MessageUpdateRequest;
 import com.ssau.chat.entity.MessageContent;
+import com.ssau.chat.entity.MessageEvent;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.repository.MessageRepository;
@@ -37,12 +38,14 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -66,7 +69,7 @@ class ChatWriteTests extends PostgresTest {
 
     @BeforeEach
     void prepare() {
-        db.execute("TRUNCATE app_user, chat CASCADE");
+        db.execute("TRUNCATE app_user, chat, message_change, message_outbox CASCADE");
         owner = account("owner");
         member = account("member");
     }
@@ -205,6 +208,7 @@ class ChatWriteTests extends PostgresTest {
                 .andExpect(status().isOk());
         var timestamp = messages.findById(id).orElseThrow().getUpdatedAt();
         assertThat(timestamp).isNotNull();
+        var before = state();
 
         mvc.perform(post(path).with(user(owner)).contentType(APPLICATION_JSON).content(body.toString()))
                 .andExpect(HttpProblemTests.problem(400, "invalid_request"));
@@ -221,6 +225,7 @@ class ChatWriteTests extends PostgresTest {
                 .isInstanceOf(MessageContent.Invalid.class);
         assertThatThrownBy(() -> service.updateMessage(chat, id, request, owner))
                 .isInstanceOf(MessageContent.Invalid.class);
+        assertThat(state()).isEqualTo(before);
         assertThat(messages.findByChatId(chat)).singleElement().satisfies(message -> {
             assertThat(message.getId()).isEqualTo(id);
             assertThat(message.getContent()).isEqualTo("after");
@@ -243,6 +248,7 @@ class ChatWriteTests extends PostgresTest {
         var edited = messages.findById(id).orElseThrow();
         assertThat(edited.getContent()).isEqualTo(content);
         assertThat(edited.getUpdatedAt()).isNotNull();
+        assertThat(edited.getVersion()).isEqualTo(2);
 
         var frames = send(chat, body);
         assertThat(frames).extracting(Frame::destination).containsExactlyInAnyOrder(queue(owner), queue(member));
@@ -253,6 +259,223 @@ class ChatWriteTests extends PostgresTest {
         assertThat(messages.findByChatId(chat)).extracting(m -> m.getContent()).containsExactly(content, content);
     }
 
+    private List<?> state() {
+        return List.of(
+                db.queryForList("SELECT * FROM chat ORDER BY id"),
+                db.queryForList("SELECT * FROM chat_user ORDER BY chat_id, user_id"),
+                db.queryForList("SELECT * FROM message ORDER BY id"),
+                db.queryForList("SELECT * FROM message_change ORDER BY chat_id, position"),
+                db.queryForList("SELECT * FROM message_outbox ORDER BY chat_id, position"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void allWritesRollBackOnOutboxOrCommitFailure(boolean atCommit) throws Exception {
+        long chat = groupId();
+        String path = "/api/messages/chat/" + chat;
+        long id = service.sendMessage(chat, "initial", owner).getId();
+        String edit = path + "/msg/" + id;
+        var before = state();
+        var request = json.createObjectNode().put("content", "fail");
+        if (atCommit) {
+            db.execute("CREATE TABLE allowed_event (id uuid PRIMARY KEY)");
+            db.execute("""
+                    ALTER TABLE message_outbox ADD CONSTRAINT reject_event
+                    FOREIGN KEY (event_id) REFERENCES allowed_event(id) DEFERRABLE INITIALLY DEFERRED NOT VALID
+                    """);
+        } else {
+            db.execute("ALTER TABLE message_outbox ADD CONSTRAINT reject_event CHECK (false) NOT VALID");
+        }
+        try {
+            for (var write : List.of(post(path), put(edit), delete(edit))) {
+                mvc.perform(write.with(user(owner)).contentType(APPLICATION_JSON).content(request.toString()))
+                        .andExpect(HttpProblemTests.problem(500, "internal_error"));
+                assertThat(state()).isEqualTo(before);
+            }
+            assertThat(send(chat, request)).singleElement().satisfies(frame -> {
+                assertThat(frame.destination()).isEqualTo(queue(owner));
+                assertThat(frame.payload().has("error")).isTrue();
+                assertThat(frame.payload().has("content")).isFalse();
+            });
+            assertThat(state()).isEqualTo(before);
+        } finally {
+            db.execute("ALTER TABLE message_outbox DROP CONSTRAINT reject_event");
+            if (atCommit) db.execute("DROP TABLE allowed_event");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void brokerFailureDoesNotRepeatOrRollBackSend(int failAt) throws Exception {
+        var frames = send(groupId(), json.createObjectNode().put("content", "stored"), failAt);
+        assertThat(frames.stream().filter(f -> f.payload().has("content"))).hasSize(failAt - 1);
+        assertThat(frames.stream().filter(f -> f.payload().has("error")))
+                .singleElement().satisfies(frame -> assertThat(frame.destination()).isEqualTo(queue(owner)));
+        assertThat(db.queryForList("SELECT * FROM message")).hasSize(1);
+        assertPairs(1);
+    }
+
+    private void assertPairs(int count) {
+        assertThat(db.queryForObject("SELECT count(*) FROM message_change", Integer.class)).isEqualTo(count);
+        assertThat(db.queryForObject("SELECT count(*) FROM message_outbox", Integer.class)).isEqualTo(count);
+        assertThat(db.queryForObject("""
+                SELECT count(*) FROM message_change JOIN message_outbox
+                USING (event_id, chat_id, message_id, position, version, type, recorded_at)
+                WHERE published_at IS NULL AND indexed_at IS NULL
+                """, Integer.class)).isEqualTo(count);
+    }
+
+    @Test
+    void restDoesNotFanOutToTheLegacyBroker() throws Exception {
+        var frames = new ArrayList<Message<?>>();
+        var interceptor = new ChannelInterceptor() {
+            @Override
+            public Message<?> preSend(Message<?> message, MessageChannel channel) {
+                frames.add(message);
+                return message;
+            }
+        };
+        String path = "/api/messages/chat/" + groupId();
+        broker.addInterceptor(interceptor);
+        try {
+            var sent = body(mvc.perform(post(path).with(user(owner)).contentType(APPLICATION_JSON)
+                    .content("{\"content\":\"one\"}")));
+            String edit = path + "/msg/" + sent.required("id").asLong();
+            body(mvc.perform(put(edit).with(user(owner)).contentType(APPLICATION_JSON)
+                    .content("{\"content\":\"two\"}")));
+            mvc.perform(delete(edit).with(user(owner))).andExpect(status().isOk());
+        } finally {
+            broker.removeInterceptor(interceptor);
+        }
+        assertThat(frames).isEmpty();
+        assertPairs(3);
+    }
+
+    @Test
+    void restAndStompReplayTheExactVersionsAfterPhysicalDeletion() throws Exception {
+        long chat = groupId();
+        db.update("UPDATE chat SET last_position=120 WHERE id=?", chat);
+        String path = "/api/messages/chat/" + chat;
+        var first = body(mvc.perform(post(path).with(user(owner)).contentType(APPLICATION_JSON)
+                .content("{\"content\":\"Привет\"}")));
+        long id = first.required("id").asLong();
+        var frames = send(chat, json.createObjectNode().put("content", "Второе").put("senderId", member.getId()));
+        assertThat(frames).extracting(Frame::destination).containsExactlyInAnyOrder(queue(owner), queue(member));
+        var second = frames.getFirst().payload();
+        assertThat(second.required("senderId").asLong()).isEqualTo(owner.getId());
+        assertThat(db.queryForList("SELECT user_id FROM message", Long.class)).containsExactly(owner.getId(), owner.getId());
+        String edit = path + "/msg/" + id;
+        body(mvc.perform(put(edit).with(user(owner)).contentType(APPLICATION_JSON)
+                .content("{\"content\":\"Привет!\"}")));
+        assertThat(messages.findById(id).orElseThrow().getCreatedPosition()).isEqualTo(121);
+        mvc.perform(delete(edit).with(user(owner))).andExpect(status().isOk());
+        for (String endpoint : List.of(path, path + "/all")) {
+            assertThat(body(mvc.perform(get(endpoint).with(user(owner))))).isEqualTo(json.createArrayNode().add(second));
+        }
+        assertPairs(4);
+        assertThat(db.queryForList("""
+                SELECT concat(position,'/',type,'/',version,'/',created_position,'/',content)
+                FROM message_change WHERE chat_id=? AND position > ? ORDER BY position
+                """, String.class, chat, 120)).containsExactly("121/message.created/1/121/Привет",
+                "122/message.created/1/122/Второе", "123/message.updated/2/121/Привет!", "124/message.deleted/3//");
+        assertThat(db.queryForList("SELECT message_id FROM message_change ORDER BY position", Long.class))
+                .containsExactly(id, second.required("id").asLong(), id, id);
+        assertThat(db.queryForList("SELECT user_id FROM message_change ORDER BY position", Long.class))
+                .containsExactly(owner.getId(), owner.getId(), owner.getId(), null);
+        assertThat(db.queryForList("""
+                SELECT column_name FROM information_schema.columns WHERE table_name='message_outbox'
+                """, String.class)).containsExactlyInAnyOrder("event_id", "chat_id", "message_id", "position",
+                "version", "type", "recorded_at", "published_at", "indexed_at");
+        var event = MessageEvent.saved(messages.findById(second.required("id").asLong()).orElseThrow(), 122, FIXTURE_TIME);
+        var notification = json.valueToTree(event.notification());
+        assertThat(notification.fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("type", "eventId", "chatId", "messageId", "position", "version");
+    }
+
+    @Test
+    void progressAndRetentionAreIndependent() throws Exception {
+        long chat = groupId();
+        service.sendMessage(chat, "one", owner);
+        service.sendMessage(chat, "two", owner);
+        String pending = "SELECT event_id FROM message_outbox WHERE published_at IS NULL ORDER BY position";
+        var firstAttempt = db.queryForList(pending, UUID.class);
+        assertThat(firstAttempt).hasSize(2);
+        // No acknowledgement on the first attempt.
+        assertThat(db.queryForList(pending, UUID.class)).isEqualTo(firstAttempt);
+        db.update("UPDATE message_outbox SET published_at=now() WHERE position=1");
+        db.update("UPDATE message_outbox SET indexed_at=now() WHERE position=2");
+        assertThat(db.queryForList(pending, UUID.class)).containsExactly(firstAttempt.getLast());
+        assertThat(db.queryForList("SELECT event_id FROM message_outbox WHERE indexed_at IS NULL", UUID.class))
+                .containsExactly(firstAttempt.getFirst());
+        String purge = "DELETE FROM message_outbox WHERE published_at IS NOT NULL AND indexed_at IS NOT NULL";
+        assertThat(db.update(purge)).isZero();
+        db.update("DELETE FROM message_change WHERE position=1");
+        db.update("UPDATE message_outbox SET published_at=now() WHERE position=2");
+        assertThat(db.update(purge)).isOne();
+        assertThat(db.queryForList("SELECT event_id FROM message_outbox", UUID.class))
+                .containsExactly(firstAttempt.getFirst());
+        assertThat(db.queryForList("SELECT event_id FROM message_change", UUID.class)).containsExactly(firstAttempt.getLast());
+    }
+
+    @Test
+    void accessDenialsDoNotConsumePositionsOrVersions() throws Exception {
+        long chat = groupId();
+        long other = groupId();
+        long id = service.sendMessage(chat, "member's", member).getId();
+        String path = "/api/messages/chat/" + chat + "/msg/" + id;
+        var before = state();
+        for (var write : List.of(put(path), delete(path))) {
+            mvc.perform(write.with(user(owner)).contentType(APPLICATION_JSON).content("{\"content\":\"x\"}"))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(delete("/api/messages/chat/{chat}/msg/{id}", other, id).with(user(member)))
+                .andExpect(status().isNotFound());
+        assertThat(state()).isEqualTo(before);
+        db.update("DELETE FROM chat_user WHERE chat_id=? AND user_id=?", chat, member.getId());
+        before = state();
+        for (var write : List.of(post("/api/messages/chat/" + chat), put(path), delete(path))) {
+            mvc.perform(write.with(user(member)).contentType(APPLICATION_JSON).content("{\"content\":\"x\"}"))
+                    .andExpect(status().isForbidden());
+        }
+        assertThat(state()).isEqualTo(before);
+        db.update("DELETE FROM chat_user WHERE chat_id=? AND user_id=?", chat, owner.getId());
+        before = state();
+        assertThat(send(chat, json.createObjectNode().put("content", "no access"))).singleElement()
+                .satisfies(frame -> assertThat(frame.payload().has("error")).isTrue());
+        assertThat(state()).isEqualTo(before);
+    }
+
+    @Test
+    void chatDeletionIsAtomicAndKeepsOnlyTombstonesAndPendingOutbox() throws Exception {
+        long chat = groupId();
+        long first = service.sendMessage(chat, "private", owner).getId();
+        long second = service.sendMessage(chat, "other", member).getId();
+        var edit = new MessageUpdateRequest();
+        edit.setContent("edited");
+        service.updateMessage(chat, first, edit, owner);
+        String path = "/api/chats/" + chat;
+        var before = state();
+        mvc.perform(delete(path).with(user(member))).andExpect(status().isForbidden());
+        assertThat(state()).isEqualTo(before);
+        db.execute("ALTER TABLE message_outbox ADD CONSTRAINT stop_delete CHECK (position < 5)");
+        try {
+            mvc.perform(delete(path).with(user(owner))).andExpect(status().isInternalServerError());
+            assertThat(state()).isEqualTo(before);
+        } finally {
+            db.execute("ALTER TABLE message_outbox DROP CONSTRAINT stop_delete");
+        }
+        mvc.perform(delete(path).with(user(owner))).andExpect(status().isOk());
+        assertNoChat();
+        assertThat(db.queryForList("SELECT * FROM message")).isEmpty();
+        assertThat(db.queryForList("SELECT concat(message_id,'/',version) FROM message_change ORDER BY message_id", String.class))
+                .containsExactly(first + "/3", second + "/2");
+        assertThat(db.queryForList("""
+                SELECT position FROM message_change JOIN message_outbox USING (event_id, position)
+                WHERE message_change.type='message.deleted' AND content IS NULL ORDER BY position
+                """, Long.class)).containsExactly(4L, 5L);
+        assertThat(db.queryForList("SELECT * FROM message_outbox")).hasSize(5);
+    }
+
     private String queue(UserEntity user) {
         return "/user/" + user.getId() + "/queue/messages";
     }
@@ -261,16 +484,32 @@ class ChatWriteTests extends PostgresTest {
 
     // Dispatch synchronously through @MessageMapping and capture the actual JSON before broker routing.
     private List<Frame> send(long chat, ObjectNode body) throws Exception {
+        return send(chat, body, 0);
+    }
+
+    private List<Frame> send(long chat, ObjectNode body, int failAt) throws Exception {
         var headers = StompHeaderAccessor.create(StompCommand.SEND);
         headers.setDestination("/app/chat");
         headers.setSessionId("test");
         headers.setSessionAttributes(new HashMap<>());
         headers.setUser(new UsernamePasswordAuthenticationToken(owner, null, owner.getAuthorities()));
-        var payload = body.deepCopy().put("chatId", chat).put("senderId", owner.getId());
+        var payload = body.deepCopy().put("chatId", chat);
+        if (!payload.has("senderId")) payload.put("senderId", owner.getId());
         var outbound = new ArrayList<Message<?>>();
         var interceptor = new ChannelInterceptor() {
+            int attempts;
+
             @Override
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
+                try {
+                    var dto = json.readTree((byte[]) message.getPayload());
+                    if (dto.has("content")) {
+                        assertCommitted(dto.required("id").asLong());
+                        if (++attempts == failAt) throw new IllegalStateException("Simulated broker failure");
+                    }
+                } catch (java.io.IOException e) {
+                    throw new AssertionError(e);
+                }
                 outbound.add(message);
                 return message;
             }
@@ -287,5 +526,23 @@ class ChatWriteTests extends PostgresTest {
                     json.readTree((byte[]) message.getPayload())));
         }
         return frames;
+    }
+
+    private void assertCommitted(long id) {
+        try (var connection = db.getDataSource().getConnection();
+             var statement = connection.prepareStatement("""
+                     SELECT count(*) FROM message m
+                     JOIN message_change c ON c.message_id=m.id AND c.version=m.version
+                     JOIN message_outbox o ON o.event_id=c.event_id
+                     WHERE m.id=?
+                     """)) {
+            statement.setLong(1, id);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isOne();
+            }
+        } catch (java.sql.SQLException e) {
+            throw new AssertionError(e);
+        }
     }
 }

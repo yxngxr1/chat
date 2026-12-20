@@ -2,7 +2,7 @@
 
 ## Сейчас
 
-Браузер загружает Angular из nginx. Сам браузер обращается к Java на порту 8080. Один процесс Spring обслуживает HTTP, соединения SockJS/STOMP и запись через JPA. Схема отражает конфигурацию из корневого Compose. [Compose](../docker-compose.yaml) · [Адрес API в Angular](../frontend/web/src/environment.ts) · [Spring](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java)
+Браузер загружает Angular из nginx. Сам браузер обращается к Java на порту 8080. Один процесс Spring обслуживает HTTP, соединения SockJS/STOMP и запись через JPA и JDBC в одной транзакции. Схема отражает конфигурацию из корневого Compose. [Compose](../docker-compose.yaml) · [Адрес API в Angular](../frontend/web/src/environment.ts) · [Spring](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java)
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,7 @@ flowchart LR
     Nginx["nginx · статика, порт 4200"] -->|HTML и JS| Client
     Client -->|HTTP · API и история| Java["Spring Boot · порт 8080"]
     Client <-->|SockJS и STOMP| Java
-    Java -->|JPA| PG[("PostgreSQL")]
+    Java -->|JPA и JDBC| PG[("PostgreSQL")]
 ```
 
 В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. Отдельный путь WSS для событий пока работает с тестовым echo. При включённом Keycloak OIDC доступен через свой TLS-хост.

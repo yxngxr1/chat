@@ -11,7 +11,6 @@ import java.time.Instant;
     }
 )
 @Getter
-@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
@@ -21,6 +20,12 @@ public class MessageEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
     private Long id;
+
+    @Column(name = "created_position", nullable = false, updatable = false)
+    private long createdPosition;
+
+    @Column(nullable = false)
+    private long version;
 
     @ManyToOne()
     @JoinColumn(name = "chat_id", nullable = false)
@@ -39,5 +44,10 @@ public class MessageEntity {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    public void edit(MessageContent text, Instant at) {
+        content = text.value();
+        updatedAt = at;
+        version++;
+    }
 }
 

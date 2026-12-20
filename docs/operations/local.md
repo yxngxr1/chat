@@ -16,7 +16,7 @@ Compose включает профиль `dev` и передаёт перемен
 
 Стартовый пользователь получает роль `ROLE_USER` даже с логином `admin`. Переменная `CHAT_DEMO_GENERATOR_PASSWORD` задаёт пароль для массово создаваемых пользователей. Для вызова генератора нужна роль `ROLE_ADMIN`.
 
-Compose использует PostgreSQL 17.9. По умолчанию проект называется `vtelegramme`, том — `vtelegramme_chat-data`. На пустой БД [Flyway создаёт схему V1](../../backend/chat/src/main/resources/db/migration/V1__init.sql), затем Hibernate проверяет её. При повторном запуске используйте тот же проект и файл окружения. Непустую схему без истории Flyway сервис отвергнет.
+Compose использует PostgreSQL 17.9. По умолчанию проект называется `vtelegramme`, том — `vtelegramme_chat-data`. На пустой БД [Flyway применяет V1 и V2](../../backend/chat/src/main/resources/db/migration), затем Hibernate проверяет её. При повторном запуске используйте тот же проект и файл окружения. Непустую схему без истории Flyway сервис отвергнет.
 
 ### Переход со старой локальной БД
 
@@ -57,6 +57,52 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 ### Демоданные
 
 Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../backend/chat/.env.example)
+
+Для добавления сообщений в существующий чат администратор должен состоять в нём. Массовое заполнение создаёт историю только в новых чатах. Его размеры настраиваются в профиле dev через `chat.demo.generator.users`, `chat.demo.generator.chats` и `chat.demo.generator.messages-per-user`. По умолчанию это 1 млн пользователей, 100 тыс. чатов и 100 сообщений от каждого участника. Для малого набора используйте 10, 1 и 1 соответственно.
+
+## Первое обновление с Flyway V1 до V2
+
+Этот порядок нужен для уже работающей БД с успешной V1. Новая установка пройдёт обе миграции автоматически. [V2](../../backend/chat/src/main/resources/db/migration/V2__message_events.sql) заполняет позиции всей истории и строит индекс. Перед обновлением оцените длительность и свободное место на копии данных. Остановите входящий трафик, генератор и все процессы Chat с доступом к этой БД. Исключите одновременное обновление стенда другими процессами.
+
+**Compose.** С прежними настройками проекта выполните `docker compose stop chat-service`. Оставьте `chat_db` работающей. Дождитесь окончания транзакций, сохраните резервную копию через `docker compose exec -T chat_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` с перенаправлением в новый защищённый файл вне репозитория. Проверьте копию на отдельной БД. Для обновления используйте `docker compose up -d --build` и прежний том.
+
+**k3d.** На выделенном стенде с запущенной PostgreSQL в отдельном Bash из корня проверьте контекст и релиз. Сохраните параметры запуска, число реплик, образы и ревизию. Масштабируйте только Chat. Команда `make local-up` сама старые реплики не останавливает.
+
+```bash
+source deploy/common.sh
+use_local_cluster
+local_helm history "$release"
+kube get deployment "$release-api"
+kube scale deployment "$release-api" --replicas=0
+kube wait --for=delete pod -l "app=$release-api" --timeout=3m
+kube get pods -l "app=$release-api"
+```
+
+Убедитесь, что подов Chat нет и запрос ниже не показывает незавершённых транзакций приложения. Сохраните копию вне репозитория. Проверьте архив и пробное восстановление на отдельной БД до запуска обновления.
+
+```bash
+chat_sql() {
+  kube exec -i "$release-db-0" -- sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
+}
+echo "SELECT pid, state FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND xact_start IS NOT NULL" | chat_sql
+backup_dir=$(mktemp -d)
+kube exec "$release-db-0" -- sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup_dir/chat-v1.dump"
+kube exec -i "$release-db-0" -- pg_restore --list < "$backup_dir/chat-v1.dump"
+```
+
+Повторите `make local-up` из чистого дерева с теми же `VALUES` и `AUTH`, включая `AUTH=1`, если был включён Keycloak. [Проверка перед Helm](../../deploy/local-up.sh) остановит обновление V1 при ненулевом числе желаемых реплик или наличии подов Chat, включая завершающиеся. Если PVC есть, а состояние схемы неизвестно, восстановите доступ к PostgreSQL с исходными Secret и PVC. При успешной V2 обычное обновление снова доступно.
+
+**Проверка перед открытием трафика.** В k3d выполните `kube rollout status deployment/"$release-api"` и передайте SQL ниже в `chat_sql`. В Compose проверьте `docker compose ps`, логи старта Chat и выполните запросы через psql в `chat_db`. Ожидаются успешные V1 и V2 по одному разу, пустой результат второго запроса и отсутствие новых событий за старую переписку. Сверьте число сообщений и контрольные строки с копией.
+
+```sql
+SELECT version, success, checksum FROM flyway_schema_history WHERE version IN ('1','2') ORDER BY version;
+SELECT c.id FROM chat c LEFT JOIN message m ON m.chat_id=c.id GROUP BY c.id
+HAVING c.last_position <> count(m.id) OR c.last_position <> coalesce(max(m.created_position),0)
+    OR bool_or(m.version <> 1);
+SELECT (SELECT count(*) FROM message_change), (SELECT count(*) FROM message_outbox);
+```
+
+Проверка равенства счётчика числу строк применима только сразу после первого перехода до новых команд. После открытия записи учитывайте [ограничения отката](delivery.md#переход-на-v2-и-откат).
 
 ## Весь проект · локальный k3d
 

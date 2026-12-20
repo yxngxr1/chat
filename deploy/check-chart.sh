@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+bash deploy/test-local-up.sh
+
 helm lint deploy/chart
 helm template chat deploy/chart | ruby deploy/check-gateway.rb chat default 0
 for values in deploy/values-local.yaml deploy/values-test.yaml; do

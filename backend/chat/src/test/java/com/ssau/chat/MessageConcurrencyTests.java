@@ -1,0 +1,178 @@
+package com.ssau.chat;
+
+import com.ssau.chat.dto.ChatUser.ChatUserDeleteRequest;
+import com.ssau.chat.dto.Message.MessageUpdateRequest;
+import com.ssau.chat.entity.ChatEntity;
+import com.ssau.chat.entity.ChatUserEntity;
+import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.entity.enums.ChatType;
+import com.ssau.chat.entity.enums.Role;
+import com.ssau.chat.repository.ChatRepository;
+import com.ssau.chat.repository.ChatUserRepository;
+import com.ssau.chat.repository.UserRepository;
+import com.ssau.chat.service.ChatService;
+import com.ssau.chat.service.MessageService;
+import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.awaitility.Awaitility.await;
+
+@SpringBootTest
+@Import(FixedTime.class)
+class MessageConcurrencyTests extends PostgresTest {
+    @Autowired JdbcTemplate db;
+    @Autowired TransactionTemplate tx;
+    @Autowired MessageService messages;
+    @Autowired ChatService chatService;
+    @Autowired UserRepository users;
+    @Autowired ChatRepository chats;
+    @Autowired ChatUserRepository members;
+
+    UserEntity owner, member;
+    long chat;
+
+    @BeforeEach
+    void prepare() {
+        db.execute("TRUNCATE app_user, chat, message_change, message_outbox CASCADE");
+        owner = account("owner");
+        member = account("member");
+        chat = group();
+    }
+
+    private UserEntity account(String name) {
+        return users.save(UserEntity.builder().createdAt(FIXTURE_TIME).username(name).email(name + "@evt.test")
+                .password("unused").role(Role.ROLE_USER).build());
+    }
+
+    private long group() {
+        var group = chats.save(ChatEntity.builder().name("group").createdAt(FIXTURE_TIME)
+                .creator(owner).type(ChatType.GROUP).build());
+        members.saveAll(List.of(new ChatUserEntity(group, owner, FIXTURE_TIME),
+                new ChatUserEntity(group, member, FIXTURE_TIME)));
+        return group.getId();
+    }
+
+    private long cursor() {
+        return db.queryForObject("SELECT last_position FROM chat WHERE id=?", Long.class, chat);
+    }
+
+    private List<String> changesAfter(long position) {
+        return db.queryForList("""
+                SELECT concat(position, '/', version, '/', type, '/', content)
+                FROM message_change JOIN message_outbox USING (event_id, chat_id, position, version, type)
+                WHERE chat_id=? AND position > ? ORDER BY position
+                """, String.class, chat, position);
+    }
+
+    // Hold A's real service transaction open until PostgreSQL confirms that B is waiting for it.
+    private void race(Runnable a, Runnable b, Runnable whileBlocked, boolean rollback) throws Exception {
+        var ready = new CompletableFuture<Integer>();
+        var waiting = new CompletableFuture<Integer>();
+        var finish = new CompletableFuture<Void>();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> tx.executeWithoutResult(status -> {
+                a.run();
+                ready.complete(db.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                finish.orTimeout(20, TimeUnit.SECONDS).join();
+                if (rollback) status.setRollbackOnly();
+            }));
+            try {
+                int pidA = ready.get(10, TimeUnit.SECONDS);
+                var second = pool.submit(() -> tx.executeWithoutResult(status -> {
+                    waiting.complete(db.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    b.run();
+                }));
+                int pidB = waiting.get(5, TimeUnit.SECONDS);
+                await().atMost(Duration.ofSeconds(5)).until(() ->
+                        db.queryForObject("SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, pidA, pidB));
+                whileBlocked.run();
+                finish.complete(null);
+                first.get(5, TimeUnit.SECONDS);
+                second.get(5, TimeUnit.SECONDS);
+            } finally {
+                finish.complete(null);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sameChatWaitsButAnotherChatAndReaderCanProceed(boolean rollback) throws Exception {
+        long other = group();
+        messages.sendMessage(chat, "initial", owner);
+        race(() -> messages.sendMessage(chat, "A", owner),
+                () -> messages.sendMessage(chat, "B", member, FIXTURE_TIME),
+                () -> {
+                    assertThat(cursor()).isOne();
+                    assertThat(changesAfter(1)).isEmpty();
+                    tx.executeWithoutResult(status -> {
+                        db.execute("SET LOCAL lock_timeout='2s'");
+                        messages.sendMessage(other, "C", owner);
+                    });
+                    assertThat(db.queryForObject("SELECT position FROM message_change WHERE chat_id=?",
+                            Long.class, other)).isOne();
+                }, rollback);
+        if (rollback) {
+            assertThat(cursor()).isEqualTo(2);
+            assertThat(changesAfter(1)).containsExactly("2/1/message.created/B");
+        } else {
+            assertThat(cursor()).isEqualTo(3);
+            assertThat(changesAfter(1)).containsExactly("2/1/message.created/A", "3/1/message.created/B");
+        }
+        // B is older by timestamp and newest by its creation cursor.
+        assertThat(db.queryForObject("""
+                SELECT content FROM message WHERE chat_id=? ORDER BY created_position DESC LIMIT 1
+                """, String.class, chat)).isEqualTo("B");
+    }
+
+    private void edit(long id, String content) {
+        var request = new MessageUpdateRequest();
+        request.setContent(content);
+        messages.updateMessage(chat, id, request, owner);
+    }
+
+    @Test
+    void editsReadTheVersionAfterWaiting() throws Exception {
+        long id = messages.sendMessage(chat, "initial", owner).getId();
+        race(() -> edit(id, "A"), () -> edit(id, "B"), () -> assertThat(cursor()).isOne(), false);
+        assertThat(changesAfter(1)).containsExactly("2/2/message.updated/A", "3/3/message.updated/B");
+        assertThat(db.queryForObject("SELECT created_position FROM message WHERE id=?", Long.class, id)).isOne();
+    }
+
+    @Test
+    void lateEditCannotResurrectDeletedMessage() {
+        long id = messages.sendMessage(chat, "initial", owner).getId();
+        assertThatThrownBy(() -> race(() -> messages.deleteMessage(chat, id, owner),
+                () -> edit(id, "late"), () -> assertThat(cursor()).isOne(), false))
+                .hasRootCauseInstanceOf(EntityNotFoundException.class);
+        assertThat(changesAfter(1)).containsExactly("2/2/message.deleted/");
+        assertThat(db.queryForList("SELECT * FROM message")).isEmpty();
+        assertThat(cursor()).isEqualTo(2);
+    }
+
+    @Test
+    void membershipIsRecheckedAfterWaitingForRemoval() {
+        var removal = new ChatUserDeleteRequest(List.of(member.getId()));
+        assertThatThrownBy(() -> race(() -> chatService.leaveUserFromChat(chat, removal, owner),
+                () -> messages.sendMessage(chat, "late", member), () -> assertThat(cursor()).isZero(), false))
+                .hasRootCauseInstanceOf(AccessDeniedException.class);
+        assertThat(cursor()).isZero();
+        assertThat(changesAfter(0)).isEmpty();
+    }
+}
