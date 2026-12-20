@@ -52,8 +52,9 @@ function handshake(url, expected, options = {}) {
       ...options,
     });
     socket.once('error', reject);
-    socket.once('unexpected-response', (_request, response) => {
-      response.resume();
+    socket.once('unexpected-response', (upgrade, response) => {
+      // Handling the rejection ourselves disables ws's automatic socket cleanup.
+      upgrade.destroy();
       const code = response.statusCode;
       if (code !== expected) return reject(new Error(url + ' returned ' + code + ', expected ' + expected));
       console.log(code, url);
