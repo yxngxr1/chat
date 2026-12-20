@@ -22,7 +22,7 @@ import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.core.userdetails.UserDetails;
+import com.ssau.chat.repository.ProfileRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 public class ChatService {
 
     private final ChatTime time;
+    private final ProfileRepository profiles;
 
     private final ChatAccessPolicy accessPolicy;
     private final MessageService messageService;
@@ -46,8 +47,13 @@ public class ChatService {
     private final ChatUserRepository chatUserRepository;
 
     @Transactional
-    public ChatDTO createChatWithUsers(ChatCreateRequest chatCreateRequest, UserDetails userDetails) {
-        UserEntity creator = userServiceHelper.findUserByUsername(userDetails.getUsername());
+    public ChatDTO createChatWithUsers(ChatCreateRequest chatCreateRequest, Long actorId) {
+        var members = chatCreateRequest.getChatType() == ChatType.SELF
+                ? List.<Long>of() : chatCreateRequest.getUserIds();
+        if (members == null || !profiles.lockActive(actorId, members)) {
+            throw new IllegalArgumentException("Invalid participants");
+        }
+        UserEntity creator = userServiceHelper.findUserById(actorId);
 
         // Добавляем пользователей в чат в зависимости от типа
         ChatDTO chatDTO = switch (chatCreateRequest.getChatType()) {
@@ -59,8 +65,8 @@ public class ChatService {
         return chatDTO;
     }
 
-    public ChatDTO getChatById(Long chatId, UserEntity userDetails) {
-        accessPolicy.requireMember(chatId, userDetails.getId());
+    public ChatDTO getChatById(Long chatId, Long actorId) {
+        accessPolicy.requireMember(chatId, actorId);
 
         ChatEntity chat = chatServiceHelper.findChatById(chatId);
 
@@ -88,9 +94,6 @@ public class ChatService {
         if (creatorId.equals(secondUserId)) {
             throw new IllegalArgumentException("Creator cannot be the same as the user in private chat");
         }
-
-        // проверка на существование
-        UserEntity user = userServiceHelper.findUserById(secondUserId);
 
         if (privateChatExists(creatorId, secondUserId)) {
             throw new IllegalArgumentException("Private chat already exists");
@@ -215,10 +218,12 @@ public class ChatService {
     }
 
     @Transactional
-    public ChatUserCreateResponse addUsersToChat(Long chatId, ChatUserCreateRequest chatUserCreateRequest, UserEntity userDetails) {
+    public ChatUserCreateResponse addUsersToChat(Long chatId, ChatUserCreateRequest chatUserCreateRequest, Long actorId) {
         ChatEntity chat = chatForUpdate(chatId);
-
-        accessPolicy.requireMember(chatId, userDetails.getId());
+        if (chatUserCreateRequest.getUserIds() == null || !profiles.lockActive(actorId, chatUserCreateRequest.getUserIds())) {
+            throw new IllegalArgumentException("Invalid participants");
+        }
+        accessPolicy.requireMember(chatId, actorId);
 
         if (chat.getType() != ChatType.GROUP) {
             throw new IllegalArgumentException(String.format("Chat type %s is not supported adding users", chat.getType()));
@@ -235,10 +240,10 @@ public class ChatService {
     }
 
     @Transactional
-    public ChatUserDeleteResponse leaveUserFromChat(Long chatId, ChatUserDeleteRequest chatUserDeleteRequest, UserEntity userDetails) {
+    public ChatUserDeleteResponse leaveUserFromChat(Long chatId, ChatUserDeleteRequest chatUserDeleteRequest, Long actorId) {
         ChatEntity chat = chatForUpdate(chatId);
-
-        accessPolicy.requireCreator(chat, userDetails.getId());
+        profiles.lockActive(actorId, List.of());
+        accessPolicy.requireCreator(chat, actorId);
 
         if (chat.getType() != ChatType.GROUP) {
             throw new IllegalArgumentException(String.format("Chat type %s is not supported deleting users", chat.getType()));
@@ -259,28 +264,29 @@ public class ChatService {
     }
 
     @Transactional
-    public void deleteChat(Long chatId, UserEntity userDetails) {
+    public void deleteChat(Long chatId, Long actorId) {
         ChatEntity chat = chatForUpdate(chatId);
-
-        accessPolicy.requireCreator(chat, userDetails.getId());
+        profiles.lockActive(actorId, List.of());
+        accessPolicy.requireCreator(chat, actorId);
 
         messageService.recordChatDeletion(chat);
         chatRepository.delete(chat);
 
     }
 
-    public List<ChatDTO> getAllChatsByUser(UserEntity userDetails) {
-        return chatUserRepository.findAllChatsByUserId(userDetails.getId())
+    public List<ChatDTO> getAllChatsByUser(Long actorId) {
+        return chatUserRepository.findAllChatsByUserId(actorId)
                 .stream()
                 .map(ChatMapper::toDto)
                 .collect(Collectors.toList());
     }
 
     @Transactional
-    public ChatDTO updateChat(Long chatId, ChatUpdateRequest request, UserEntity actor) {
+    public ChatDTO updateChat(Long chatId, ChatUpdateRequest request, Long actorId) {
         ChatEntity chat = chatForUpdate(chatId);
+        profiles.lockActive(actorId, List.of());
         if (request.hasDescription() && !Objects.equals(request.getDescription(), chat.getDescription())) {
-            accessPolicy.requireCreator(chat, actor.getId());
+            accessPolicy.requireCreator(chat, actorId);
             chat.setDescription(request.getDescription());
         }
         if (request.getName() != null) {

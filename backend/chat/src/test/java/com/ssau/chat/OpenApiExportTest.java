@@ -7,7 +7,7 @@ import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.repository.UserRepository;
 import com.ssau.chat.security.service.JwtService;
-import com.ssau.chat.service.UserService;
+import com.ssau.chat.repository.ProfileRepository;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,21 +26,20 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("openapi")
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("contract")
+@ActiveProfiles({"contract", "legacy-auth"})
 class OpenApiExportTest extends PostgresTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired Environment environment;
     @Autowired UserRepository users;
     @Autowired JwtService jwt;
-    @MockitoSpyBean UserService userService;
+    @MockitoSpyBean ProfileRepository profiles;
 
     private JsonNode request(MockHttpServletRequestBuilder request) throws Exception {
         byte[] response = mvc.perform(request.contentType(APPLICATION_JSON))
@@ -107,9 +106,9 @@ class OpenApiExportTest extends PostgresTest {
         sampleError(errors, "getUserById", get("/api/users/{id}", Long.MAX_VALUE).with(auth), 404, "not_found");
 
         doThrow(new DataAccessResourceFailureException("private-marker"))
-                .when(userService).loadUserByUsername(owner.getUsername());
+                .when(profiles).localRole(owner.getId());
         sampleError(errors, "getMe", get("/api/users/me")
-                .header("Authorization", "Bearer " + jwt.generateAccessToken(owner)), 500, "internal_error");
+                .header("Authorization", "Bearer " + jwt.tokens(owner.getId()).getAccessToken()), 500, "internal_error");
 
         Path output = Path.of(System.getProperty("openapi.output"));
         Files.createDirectories(output.getParent());

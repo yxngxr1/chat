@@ -33,7 +33,7 @@ public interface ChatUserRepository extends JpaRepository<ChatUserEntity, ChatUs
 
     @Query(value = "SELECT u.* FROM app_user u " +
             "JOIN chat_user cu ON u.id = cu.user_id " +
-            "WHERE cu.chat_id = :chatId", nativeQuery = true)
+            "WHERE cu.chat_id = :chatId AND u.state = 'ACTIVE'", nativeQuery = true)
     List<UserEntity> findAllUsersByChatId(@Param("chatId") Long chatId);
 
     @Query(value = "SELECT c.* FROM chat c " +

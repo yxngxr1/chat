@@ -29,6 +29,10 @@ spring:
 
         generate_statistics=true:
 
+chat:
+  keycloak:
+    client-secret: ${CHAT_KEYCLOAK_CLIENT_SECRET:}
+
 security:
   jwt:
     access_token_expiration: ${JWT_ACCESS_TOKEN_EXPIRATION}

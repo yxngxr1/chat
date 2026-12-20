@@ -2,7 +2,7 @@ package com.ssau.chat.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssau.chat.security.WsSecurityInterceptor;
-import com.ssau.chat.security.service.JwtService;
+import com.ssau.chat.security.ClientOrigins;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
@@ -11,7 +11,6 @@ import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.converter.MessageConverter;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -30,12 +29,12 @@ import java.util.List;
 @EnableWebSocketMessageBroker
 public class WsConfig implements WebSocketMessageBrokerConfigurer {
 
-    private final JwtService jwtService;
-    private final UserDetailsService userDetailsService;
+    private final ClientOrigins origins;
+    private final WsSecurityInterceptor security;
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry config) {
-        config.enableSimpleBroker( "/user");
+        config.enableSimpleBroker("/queue");
         config.setApplicationDestinationPrefixes("/app");
         config.setUserDestinationPrefix("/user");
     }
@@ -44,7 +43,7 @@ public class WsConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry
                 .addEndpoint("/ws")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOrigins(origins.allowed().toArray(String[]::new))
                 .withSockJS();
     }
 
@@ -67,13 +66,13 @@ public class WsConfig implements WebSocketMessageBrokerConfigurer {
                 return new WebSocketHandlerDecorator(handler) {
                     @Override
                     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
-                        log.info("Client connected: {}", session.getId());
+                        security.opened(session);
                         super.afterConnectionEstablished(session);
                     }
 
                     @Override
                     public void afterConnectionClosed(WebSocketSession session, org.springframework.web.socket.CloseStatus closeStatus) throws Exception {
-                        log.info("Client disconnected: {}. Status: {}", session.getId(), closeStatus.getCode());
+                        security.closed(session);
                         super.afterConnectionClosed(session, closeStatus);
                     }
 
@@ -89,6 +88,11 @@ public class WsConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(new WsSecurityInterceptor(jwtService, userDetailsService));
+        registration.interceptors(security);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(security.outbound());
     }
 }

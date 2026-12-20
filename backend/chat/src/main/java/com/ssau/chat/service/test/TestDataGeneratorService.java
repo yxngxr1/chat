@@ -1,6 +1,5 @@
 package com.ssau.chat.service.test;
 
-import com.ssau.chat.repository.UserRepository;
 import com.ssau.chat.service.ChatTime;
 import com.ssau.chat.service.MessageService;
 import lombok.RequiredArgsConstructor;
@@ -19,14 +18,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-@Profile("dev")
+@Profile("dev & legacy-auth")
 @Service
 @RequiredArgsConstructor
 public class TestDataGeneratorService {
     private final ChatTime time;
     private final JdbcTemplate db;
     private final PasswordEncoder passwordEncoder;
-    private final UserRepository users;
     private final MessageService messages;
 
     @Value("${CHAT_DEMO_GENERATOR_PASSWORD:}")
@@ -114,10 +112,9 @@ public class TestDataGeneratorService {
 
     @Transactional
     public void generateMessagesForChat(Long chatId, Long userId, int messageCount) {
-        var actor = users.getReferenceById(userId);
         for (int i = 0; i < messageCount; i++) {
             var sample = sample(userId);
-            messages.sendMessage(chatId, sample.content(), actor, sample.sentAt().toInstant());
+            messages.sendMessage(chatId, sample.content(), userId, sample.sentAt().toInstant());
         }
     }
 

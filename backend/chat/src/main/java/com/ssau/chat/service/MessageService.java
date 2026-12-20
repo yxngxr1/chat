@@ -6,7 +6,8 @@ import com.ssau.chat.entity.ChatEntity;
 import com.ssau.chat.entity.MessageContent;
 import com.ssau.chat.entity.MessageEntity;
 import com.ssau.chat.entity.MessageEvent;
-import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.repository.UserRepository;
+import com.ssau.chat.repository.ProfileRepository;
 import com.ssau.chat.mapper.MessageMapper;
 import com.ssau.chat.repository.MessageEventRepository;
 import com.ssau.chat.repository.MessageRepository;
@@ -25,26 +26,28 @@ import java.util.List;
 public class MessageService {
 
     private final ChatTime time;
+    private final UserRepository users;
+    private final ProfileRepository profiles;
 
     private final ChatAccessPolicy accessPolicy;
     private final ChatServiceHelper chatServiceHelper;
     private final MessageRepository messageRepository;
     private final MessageEventRepository events;
 
-    public MessageDTO sendMessage(Long chatId, String content, UserEntity actor) {
-        return sendMessage(chatId, content, actor, null);
+    public MessageDTO sendMessage(Long chatId, String content, Long actorId) {
+        return sendMessage(chatId, content, actorId, null);
     }
 
     // The dev generator can supply a historical sentAt. It still uses the live chat cursor.
-    public MessageDTO sendMessage(Long chatId, String content, UserEntity actor, Instant sentAt) {
-        lockChat(chatId, actor.getId());
-        accessPolicy.requireMember(chatId, actor.getId());
+    public MessageDTO sendMessage(Long chatId, String content, Long actorId, Instant sentAt) {
+        lockChat(chatId, actorId);
+        accessPolicy.requireMember(chatId, actorId);
         var text = new MessageContent(content);
         long position = events.nextPosition(chatId);
         Instant now = time.now();
         MessageEntity message = MessageEntity.builder()
                 .chat(chatServiceHelper.findChatById(chatId))
-                .sender(actor)
+                .sender(users.getReferenceById(actorId))
                 .createdPosition(position)
                 .version(1)
                 .sentAt(sentAt == null ? now : sentAt)
@@ -55,9 +58,9 @@ public class MessageService {
         return MessageMapper.toDto(message);
     }
 
-    public MessageDTO updateMessage(Long chatId, Long msgId, MessageUpdateRequest request, UserEntity actor) {
-        lockChat(chatId, actor.getId());
-        MessageEntity message = accessPolicy.requireOwnMessage(chatId, msgId, actor.getId());
+    public MessageDTO updateMessage(Long chatId, Long msgId, MessageUpdateRequest request, Long actorId) {
+        lockChat(chatId, actorId);
+        MessageEntity message = accessPolicy.requireOwnMessage(chatId, msgId, actorId);
         var text = new MessageContent(request.getContent());
         long position = events.nextPosition(chatId);
         Instant now = time.now();
@@ -67,9 +70,9 @@ public class MessageService {
         return MessageMapper.toDto(message);
     }
 
-    public void deleteMessage(Long chatId, Long msgId, UserEntity actor) {
-        lockChat(chatId, actor.getId());
-        var message = accessPolicy.requireOwnMessage(chatId, msgId, actor.getId());
+    public void deleteMessage(Long chatId, Long msgId, Long actorId) {
+        lockChat(chatId, actorId);
+        var message = accessPolicy.requireOwnMessage(chatId, msgId, actorId);
         var event = MessageEvent.deleted(message, events.nextPosition(chatId), time.now());
         messageRepository.delete(message);
         messageRepository.flush();
@@ -88,15 +91,16 @@ public class MessageService {
         if (!events.lockChatForMember(chatId, userId)) {
             throw new AccessDeniedException("You are not in this chat");
         }
+        profiles.lockActive(userId, List.of());
     }
 
-    public List<MessageDTO> getMessagesByChat(Long chatId, UserEntity actor) {
-        accessPolicy.requireMember(chatId, actor.getId());
+    public List<MessageDTO> getMessagesByChat(Long chatId, Long actorId) {
+        accessPolicy.requireMember(chatId, actorId);
         return messageRepository.findByChatId(chatId).stream().map(MessageMapper::toDto).toList();
     }
 
-    public List<MessageDTO> getMessagesBefore(Long chatId, Instant before, int size, UserEntity actor) {
-        accessPolicy.requireMember(chatId, actor.getId());
+    public List<MessageDTO> getMessagesBefore(Long chatId, Instant before, int size, Long actorId) {
+        accessPolicy.requireMember(chatId, actorId);
         var page = before == null
                 ? messageRepository.findLatest(chatId, size)
                 : messageRepository.findBefore(chatId, before, size);

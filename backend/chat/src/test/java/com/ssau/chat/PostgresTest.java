@@ -9,11 +9,24 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Set;
+import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.security.ChatPrincipal;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
 @Testcontainers
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public abstract class PostgresTest {
     static final Instant FIXTURE_TIME = Instant.parse("2026-01-01T00:00:00Z");
+
+    static ChatPrincipal principal(UserEntity user) {
+        return new ChatPrincipal(user.getId(), Set.of(user.getRole()), Instant.MAX);
+    }
+
+    static RequestPostProcessor user(UserEntity user) {
+        return authentication(principal(user).authentication());
+    }
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17.9");

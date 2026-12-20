@@ -2,7 +2,7 @@ package com.ssau.chat.exceptions;
 
 import com.ssau.chat.dto.Message.WsMessageErrorResponse;
 import com.ssau.chat.entity.MessageContent;
-import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.security.ChatPrincipal;
 import jakarta.validation.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,20 +39,8 @@ public class WsExceptionHandler {
     }
 
     private void sendError(Principal principal, String error) {
-        Long userId = getCurrentUserId(principal);
-        if (userId != null) {
-            messagingTemplate.convertAndSendToUser(String.valueOf(userId), "/queue/messages",
-                    new WsMessageErrorResponse(error));
+        if (principal instanceof Authentication auth && auth.getPrincipal() instanceof ChatPrincipal actor) {
+            messagingTemplate.convertAndSendToUser(actor.getName(), "/queue/messages", new WsMessageErrorResponse(error));
         }
-    }
-
-    private Long getCurrentUserId(Principal principal) {
-        if (principal instanceof Authentication authentication) {
-            Object userDetails = authentication.getPrincipal();
-            if (userDetails instanceof UserEntity userEntity) {
-                return userEntity.getId();
-            }
-        }
-        return null;
     }
 }

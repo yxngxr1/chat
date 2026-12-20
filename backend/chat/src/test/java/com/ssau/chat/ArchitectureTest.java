@@ -10,6 +10,16 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 @AnalyzeClasses(packages = "com.ssau.chat", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
     @ArchTest
+    static final ArchRule entitiesDoNotDependOnSecurity = noClasses()
+            .that().resideInAPackage("..entity..")
+            .should().dependOnClassesThat().resideInAPackage("org.springframework.security..");
+
+    @ArchTest
+    static final ArchRule servicesDoNotDependOnServlet = noClasses()
+            .that().resideInAPackage("..service..")
+            .should().dependOnClassesThat().resideInAnyPackage("jakarta.servlet..", "javax.servlet..");
+
+    @ArchTest
     static final ArchRule controllersDoNotUseRepositories = noClasses()
             .that().resideInAPackage("..controller..")
             .should().dependOnClassesThat().resideInAPackage("..repository..");

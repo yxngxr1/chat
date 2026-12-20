@@ -1,7 +1,5 @@
 package com.ssau.chat.security;
 
-import com.ssau.chat.security.filter.JwtFilter;
-import com.ssau.chat.service.UserService;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import lombok.AllArgsConstructor;
@@ -9,15 +7,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.ServerHttpResponse;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -25,8 +19,18 @@ import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
+import com.ssau.chat.security.service.JwtService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+
 import java.io.IOException;
-import java.util.Arrays;
+import java.util.List;
 
 import static com.ssau.chat.exceptions.HttpProblem.*;
 
@@ -42,9 +46,16 @@ import static com.ssau.chat.exceptions.HttpProblem.*;
 @EnableMethodSecurity(prePostEnabled = true, securedEnabled = true, jsr250Enabled = true)
 public class SecurityConfig {
 
-    private final UserService userService;
-    private final JwtFilter jwtFilter;
-    private final PasswordEncoder passwordEncoder;
+    // BearerTokenAuthenticationFilter rethrows AuthenticationServiceException by default.
+    private static final class VerificationUnavailable extends AuthenticationException {
+        VerificationUnavailable(Throwable cause) {
+            super("Authentication unavailable", cause);
+        }
+    }
+
+    private final TokenVerifier verifier;
+    private final ObjectProvider<JwtService> legacy;
+    private final ClientOrigins origins;
     private final SecurityProblemWriter problems;
 
     @Bean
@@ -61,48 +72,56 @@ public class SecurityConfig {
                 problems.write(response, ACCESS_DENIED);
             }
         });
-        http
-                .addFilterAt(cors, CorsFilter.class)
-                .exceptionHandling(errors -> errors
-                        .authenticationEntryPoint((req, res, ex) -> problems.write(res, AUTHENTICATION_REQUIRED))
+        AuthenticationEntryPoint failure = (req, res, ex) -> problems.write(res,
+                ex instanceof VerificationUnavailable ? INTERNAL_ERROR : AUTHENTICATION_REQUIRED);
+        var refresh = new AntPathRequestMatcher("/api/auth/refresh_token", "POST");
+        var local = legacy.getIfAvailable();
+        http.addFilterAt(cors, CorsFilter.class)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(failure)
                         .accessDeniedHandler((req, res, ex) -> problems.write(res, ACCESS_DENIED)))
-                .csrf(AbstractHttpConfigurer::disable) // Отключаем CSRF, если не используем формы
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/swagger-resources/*",
-                                "/ws/**").permitAll()
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/auth/access_token", // получить токен
-                                "/api/auth/refresh_token", // обдумать
-                                "/api/users") // регистрация
-                                        .permitAll()
-                        .requestMatchers(
-                                "/", "/index.html", "/*.ico", "/*.js", "/*.css").permitAll()
-                        .anyRequest().authenticated()
-                )
-                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
-
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-resources/*",
+                            "/ws/**", "/", "/index.html", "/*.ico", "/*.js", "/*.css").permitAll();
+                    if (local != null) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/auth/access_token", "/api/users").permitAll();
+                    } else {
+                        auth.requestMatchers(HttpMethod.POST, "/api/auth/**", "/api/users").denyAll();
+                        auth.requestMatchers(HttpMethod.PUT, "/api/users").denyAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
+                .oauth2ResourceServer(resource -> resource.authenticationEntryPoint(failure)
+                        .authenticationManagerResolver(request -> authentication -> {
+                            String token = ((BearerTokenAuthenticationToken) authentication).getToken();
+                            try {
+                                var principal = local != null && refresh.matches(request)
+                                        ? local.refresh(token) : verifier.access(token);
+                                return principal.authentication();
+                            } catch (BadJwtException ex) {
+                                throw new InvalidBearerTokenException("Invalid credentials");
+                            } catch (AuthenticationException ex) {
+                                throw ex;
+                            } catch (RuntimeException ex) {
+                                throw new VerificationUnavailable(ex);
+                            }
+                        }));
         return http.build();
-    }
-
-    @Bean
-    public AuthenticationManager authenticationManager(HttpSecurity http) throws Exception {
-        AuthenticationManagerBuilder authenticationManagerBuilder = http.getSharedObject(AuthenticationManagerBuilder.class);
-        authenticationManagerBuilder.userDetailsService(userService)
-                .passwordEncoder(passwordEncoder);
-        return authenticationManagerBuilder.build();
     }
 
     private CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(Arrays.asList("*"));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
-        configuration.setAllowCredentials(true);
+        configuration.setAllowedOrigins(origins.allowed());
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
+        configuration.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // SockJS sends credentialed /info and XHR requests, only for the explicit origins above.
+        var sockJs = new CorsConfiguration(configuration);
+        sockJs.setAllowCredentials(true);
+        source.registerCorsConfiguration("/ws/**", sockJs);
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }

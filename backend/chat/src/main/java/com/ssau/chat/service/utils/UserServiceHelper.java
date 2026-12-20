@@ -29,22 +29,10 @@ public class UserServiceHelper {
     }
 
 
-    public UserEntity findUserByUsername(String username) {
-        return userRepository
-                .findByUsername(username)
-                .orElseThrow(() -> new EntityNotFoundException("User not found with name: " + username));
-    }
-
     public UserEntity findUserById(Long userId) {
         return userRepository
-                .findById(userId)
+                .findActive(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
-    }
-
-    public UserEntity findUserByEmail(String email) {
-        return userRepository
-                .findByEmail(email)
-                .orElseThrow(() -> new EntityNotFoundException("Email is already taken"));
     }
 
     public Boolean userExistByUsername(String username) {

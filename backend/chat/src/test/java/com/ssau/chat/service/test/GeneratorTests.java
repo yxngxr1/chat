@@ -14,19 +14,26 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.OffsetDateTime;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.ssau.chat.repository.DeletionRepository;
+import static org.awaitility.Awaitility.await;
 
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties = {"CHAT_DEMO_GENERATOR_PASSWORD=unused", "chat.demo.username=",
         "chat.demo.email=", "chat.demo.password=", "chat.demo.generator.users=10",
         "chat.demo.generator.chats=1", "chat.demo.generator.messages-per-user=1"})
-@ActiveProfiles("dev")
+@ActiveProfiles({"dev", "legacy-auth"})
 @Import(FixedTime.class)
 class GeneratorTests extends PostgresTest {
     @Autowired TestDataGeneratorService generator;
     @Autowired MessageService messages;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate db;
+    @Autowired TransactionTemplate tx;
+    @Autowired DeletionRepository deletions;
 
     @BeforeEach
     void reset() {
@@ -80,7 +87,7 @@ class GeneratorTests extends PostgresTest {
                 INSERT INTO chat_user SELECT id,creator_id,now() FROM chat
                 """);
         long oldChat = db.queryForObject("SELECT id FROM chat", Long.class);
-        messages.sendMessage(oldChat, "existing", users.findByUsername("existing").orElseThrow());
+        messages.sendMessage(oldChat, "existing", users.findByUsername("existing").orElseThrow().getId());
         generator.generateTestData();
         assertThat(db.queryForObject("SELECT count(*) FROM chat_user WHERE chat_id=?", Integer.class, oldChat)).isOne();
         assertThat(db.queryForObject("SELECT last_position FROM chat WHERE id=?", Long.class, oldChat)).isOne();
@@ -89,9 +96,45 @@ class GeneratorTests extends PostgresTest {
         var row = db.queryForMap("SELECT chat_id,user_id FROM chat_user WHERE chat_id<>? LIMIT 1", oldChat);
         long chat = (Long) row.get("chat_id");
         long n = db.queryForObject("SELECT last_position FROM chat WHERE id=?", Long.class, chat);
-        messages.sendMessage(chat, "next", users.findById((Long) row.get("user_id")).orElseThrow());
+        messages.sendMessage(chat, "next", users.findById((Long) row.get("user_id")).orElseThrow().getId());
         assertThat(db.queryForObject("SELECT position FROM message_outbox WHERE chat_id=?", Long.class, chat))
                 .isEqualTo(n + 1);
+    }
+
+    @Test
+    void deletionDuringGenerationCannotRestorePreviousMembership() throws Exception {
+        long id = db.queryForObject("""
+                INSERT INTO app_user(username,password,email,role,created_at)
+                VALUES ('prior','unused','prior@test.invalid','ROLE_USER',now()) RETURNING id
+                """, Long.class);
+        long chat = db.queryForObject("""
+                INSERT INTO chat(name,creator_id,created_at,type) VALUES ('old',?,now(),'SELF') RETURNING id
+                """, Long.class, id);
+        db.update("INSERT INTO chat_user VALUES (?,?,now())", chat, id);
+        db.execute("""
+                CREATE FUNCTION pause_snapshot() RETURNS trigger LANGUAGE plpgsql AS $gate$
+                BEGIN PERFORM pg_advisory_xact_lock(1902); RETURN NEW; END; $gate$;
+                CREATE TRIGGER pause_snapshot BEFORE INSERT ON chat
+                FOR EACH ROW EXECUTE FUNCTION pause_snapshot()
+                """);
+        try {
+            var generated = tx.execute(status -> {
+                db.execute("SELECT pg_advisory_xact_lock(1902)");
+                var task = CompletableFuture.runAsync(generator::generateTestData);
+                await().until(() -> db.queryForObject("""
+                        SELECT EXISTS(SELECT FROM pg_locks WHERE locktype='advisory' AND objid=1902 AND NOT granted)
+                        """, Boolean.class));
+                deletions.begin(id, false, id);
+                return task;
+            });
+            generated.get(5, TimeUnit.SECONDS);
+            assertThat(deletions.completed(id)).isTrue();
+            assertThat(db.queryForList("SELECT user_id FROM chat_user WHERE user_id=?", Long.class, id)).isEmpty();
+            assertThat(db.queryForList("SELECT user_id FROM message WHERE user_id=?", Long.class, id)).isEmpty();
+            assertThat(db.queryForObject("SELECT count(*) FROM message", Integer.class)).isPositive();
+        } finally {
+            db.execute("DROP TRIGGER pause_snapshot ON chat; DROP FUNCTION pause_snapshot()");
+        }
     }
 
     @Test

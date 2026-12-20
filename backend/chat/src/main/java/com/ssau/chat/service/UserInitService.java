@@ -10,13 +10,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 @Slf4j
-@Profile("dev")
+@Profile("dev & legacy-auth")
 @Service
 @RequiredArgsConstructor
 public class UserInitService {
 
     private final UserServiceHelper userServiceHelper;
-    private final UserService userService;
+    private final AuthService authService;
 
     @Value("${chat.demo.username:}")
     private String username;
@@ -34,7 +34,7 @@ public class UserInitService {
             throw new IllegalStateException("Set CHAT_DEMO_USERNAME, CHAT_DEMO_EMAIL and CHAT_DEMO_PASSWORD together");
         }
         if (!userServiceHelper.userExistByUsername(username)) {
-            userService.createUser(new UserCreateRequest(username, email, password));
+            authService.createUser(new UserCreateRequest(username, email, password));
             log.info("Demo user created");
         }
     }
