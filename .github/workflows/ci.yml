@@ -137,8 +137,12 @@ jobs:
       - *checkout
       - *jdk
       - id: build
-        working-directory: gateway
-        run: sh gradlew clean build
+        working-directory: backend/gateway
+        run: |
+          test -s gradle.lockfile
+          sh gradlew clean build
+      - id: image
+        run: docker build -t gateway:local backend/gateway
       - *report
       - *upload
 
