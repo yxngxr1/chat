@@ -2,6 +2,10 @@
 
 ## Сейчас
 
+[V3](../../backend/chat/src/main/resources/db/migration/V3__user_identity.sql) сохраняет ключи пользователей и все ссылки V2. Уникальность логина и почты действует среди активных локальных аккаунтов. У профиля Keycloak уникальна пара issuer и subject. Состояние удалённой записи исключает повторное создание по старому токену. [Жизненный цикл профиля](identity-access.md#удаление-аккаунта)
+
+При изменении существующего чата сначала блокируется чат, затем нужные профили по возрастанию ID, затем членство. Создание и приглашение проверяют весь состав под `FOR SHARE`. При удалении аккаунта инициатор и цель блокируются в том же порядке с `FOR NO KEY UPDATE` до снятия членства. Проверка активности после ожидания обязательна и для открытого переименования. [Гонки PostgreSQL](../../backend/chat/src/test/java/com/ssau/chat/MessageConcurrencyTests.java)
+
 [ChatService.createChatWithUsers](../../backend/chat/src/main/java/com/ssau/chat/service/ChatService.java) сохраняет чат и начальный состав в одной транзакции. При ошибке проверки участников или записи состава PostgreSQL откатывает обе таблицы.
 
 [MessageService](../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) проверяет текст через [MessageContent](../../backend/chat/src/main/java/com/ssau/chat/entity/MessageContent.java) при отправке и правке. Поле `content` обязательно. Пустая строка и строка из одних пробельных символов недопустимы. Допустимый текст сохраняется с исходными пробелами. Лимит в 10 000 единиц UTF-16 соответствует `String.length()` в Java и `string.length` в браузере. В JSON Schema `maxLength` считает кодовые точки, поэтому для эмодзи одной проверки схемы недостаточно.

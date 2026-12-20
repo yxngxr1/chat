@@ -10,13 +10,13 @@ cd chat
 cp .env.example .env
 ```
 
-Файл `.env` в корне репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. `JwtService` умножает время жизни на 1000 при расчёте даты в миллисекундах, поэтому в переменных `JWT_*_EXPIRATION` нужны секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](../../.env.example) · [Конфигурация Compose](../../docker-compose.yaml) · [Расчёт срока JWT](../../backend/chat/src/main/java/com/ssau/chat/security/service/JwtService.java)
+Файл `.env` в корне репозитория задаёт имя БД, пользователя, пароль, ключ подписи JWT и сроки жизни. Задайте локальные значения. В `JWT_*_EXPIRATION` задавайте секунды. Для HS256 задайте случайный ключ размером не менее 32 байт. В контейнере бэкенда Compose выставляет `DB_SERVER=chat_db`. [Переменные сборки](../../.env.example) · [Конфигурация Compose](../../docker-compose.yaml) · [Расчёт срока JWT](../../backend/chat/src/main/java/com/ssau/chat/security/service/JwtService.java)
 
-Compose включает профиль `dev` и передаёт переменные `CHAT_DEMO_*` из корневого `.env` в Chat. По умолчанию стартовый пользователь не создаётся. Чтобы создать его, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Неполный набор останавливает запуск. Если у вас уже есть `.env`, добавьте нужные строки из образца. Пароль существующего пользователя сохранится.
+Compose включает профили `dev,legacy-auth` и передаёт переменные `CHAT_DEMO_*` из корневого `.env` в Chat. По умолчанию стартовый пользователь не создаётся. Чтобы создать его, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Неполный набор останавливает запуск. Если у вас уже есть `.env`, добавьте нужные строки из образца. Пароль существующего пользователя сохранится.
 
 Стартовый пользователь получает роль `ROLE_USER` даже с логином `admin`. Переменная `CHAT_DEMO_GENERATOR_PASSWORD` задаёт пароль для массово создаваемых пользователей. Для вызова генератора нужна роль `ROLE_ADMIN`.
 
-Compose использует PostgreSQL 17.9. По умолчанию проект называется `vtelegramme`, том — `vtelegramme_chat-data`. На пустой БД [Flyway применяет V1 и V2](../../backend/chat/src/main/resources/db/migration), затем Hibernate проверяет её. При повторном запуске используйте тот же проект и файл окружения. Непустую схему без истории Flyway сервис отвергнет.
+Compose использует PostgreSQL 17.9. По умолчанию проект называется `vtelegramme`, том — `vtelegramme_chat-data`. На пустой БД [Flyway применяет V1, V2 и V3](../../backend/chat/src/main/resources/db/migration), затем Hibernate проверяет её. При повторном запуске используйте тот же проект и файл окружения. Непустую схему без истории Flyway сервис отвергнет.
 
 ### Переход со старой локальной БД
 
@@ -51,18 +51,18 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Только API или интерфейс
 
-- **Бэкенд.** Из `backend/chat/` с JDK 21 и пустой либо управляемой Flyway PostgreSQL создайте локальный `.env` по [образцу](../../backend/chat/.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
+- **Бэкенд.** Из `backend/chat/` с JDK 21 и пустой либо управляемой Flyway PostgreSQL создайте локальный `.env` по [образцу](../../backend/chat/.env.example). Для PostgreSQL на хосте укажите `DB_SERVER=localhost`. Для текущего Angular задайте `SPRING_PROFILES_ACTIVE=legacy-auth`. Команда запуска — `sh gradlew bootRun` (Windows — `gradlew.bat bootRun`). Wrapper загружает закреплённую версию Gradle при первом запуске.
 - **Angular.** Из `frontend/web/` с Node.js 22 и npm выполните `npm ci` и `npm start`. UI работает на 4200, API нужен на 8080. [Скрипты](../../frontend/web/package.json) · [Адрес API](../../frontend/web/src/environment.ts)
 
 ### Демоданные
 
-Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../backend/chat/.env.example)
+Обычный профиль запускается без демонстрационных пользователей и команд генератора. Для локальной разработки укажите `SPRING_PROFILES_ACTIVE=dev,legacy-auth`. Чтобы создать стартового пользователя, задайте вместе `CHAT_DEMO_USERNAME`, `CHAT_DEMO_EMAIL` и `CHAT_DEMO_PASSWORD`. Пустой набор пропускает создание, неполный останавливает запуск. Повторный запуск сохраняет существующую учётную запись. Для массовой генерации пользователей задайте `CHAT_DEMO_GENERATOR_PASSWORD`. Обе команды генератора требуют ADMIN. [Образец окружения](../../backend/chat/.env.example)
 
-Для добавления сообщений в существующий чат администратор должен состоять в нём. Массовое заполнение создаёт историю только в новых чатах. Его размеры настраиваются в профиле dev через `chat.demo.generator.users`, `chat.demo.generator.chats` и `chat.demo.generator.messages-per-user`. По умолчанию это 1 млн пользователей, 100 тыс. чатов и 100 сообщений от каждого участника. Для малого набора используйте 10, 1 и 1 соответственно.
+Для добавления сообщений в существующий чат администратор должен состоять в нём. Массовое заполнение создаёт историю только в новых чатах. Его размеры настраиваются с профилями `dev,legacy-auth` через `chat.demo.generator.users`, `chat.demo.generator.chats` и `chat.demo.generator.messages-per-user`. По умолчанию это 1 млн пользователей, 100 тыс. чатов и 100 сообщений от каждого участника. Для малого набора используйте 10, 1 и 1 соответственно.
 
 ## Первое обновление с Flyway V1 до V2
 
-Этот порядок нужен для уже работающей БД с успешной V1. Новая установка пройдёт обе миграции автоматически. [V2](../../backend/chat/src/main/resources/db/migration/V2__message_events.sql) заполняет позиции всей истории и строит индекс. Перед обновлением оцените длительность и свободное место на копии данных. Остановите входящий трафик, генератор и все процессы Chat с доступом к этой БД. Исключите одновременное обновление стенда другими процессами.
+Этот порядок нужен для уже работающей БД с успешной V1. Новая установка пройдёт все три миграции автоматически. [V2](../../backend/chat/src/main/resources/db/migration/V2__message_events.sql) заполняет позиции всей истории и строит индекс. Перед обновлением оцените длительность и свободное место на копии данных. Остановите входящий трафик, генератор и все процессы Chat с доступом к этой БД. Исключите одновременное обновление стенда другими процессами.
 
 **Compose.** С прежними настройками проекта выполните `docker compose stop chat-service`. Оставьте `chat_db` работающей. Дождитесь окончания транзакций, сохраните резервную копию через `docker compose exec -T chat_db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc'` с перенаправлением в новый защищённый файл вне репозитория. Проверьте копию на отдельной БД. Для обновления используйте `docker compose up -d --build` и прежний том.
 
@@ -90,12 +90,12 @@ kube exec "$release-db-0" -- sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_D
 kube exec -i "$release-db-0" -- pg_restore --list < "$backup_dir/chat-v1.dump"
 ```
 
-Повторите `make local-up` из чистого дерева с теми же `VALUES` и `AUTH`, включая `AUTH=1`, если был включён Keycloak. [Проверка перед Helm](../../deploy/local-up.sh) остановит обновление V1 при ненулевом числе желаемых реплик или наличии подов Chat, включая завершающиеся. Если PVC есть, а состояние схемы неизвестно, восстановите доступ к PostgreSQL с исходными Secret и PVC. При успешной V2 обычное обновление снова доступно.
+Повторите `make local-up` из чистого дерева с теми же `VALUES` и `AUTH`, включая `AUTH=1`, если был включён Keycloak. [Проверка перед Helm](../../deploy/local-up.sh) остановит обновление с V1 или V2 при ненулевом числе желаемых реплик или наличии подов Chat, включая завершающиеся. Если PVC есть, а состояние схемы неизвестно, восстановите доступ к PostgreSQL с исходными Secret и PVC. При успешной V3 обычное обновление снова доступно.
 
-**Проверка перед открытием трафика.** В k3d выполните `kube rollout status deployment/"$release-api"` и передайте SQL ниже в `chat_sql`. В Compose проверьте `docker compose ps`, логи старта Chat и выполните запросы через psql в `chat_db`. Ожидаются успешные V1 и V2 по одному разу, пустой результат второго запроса и отсутствие новых событий за старую переписку. Сверьте число сообщений и контрольные строки с копией.
+**Проверка перед открытием трафика.** В k3d выполните `kube rollout status deployment/"$release-api"` и передайте SQL ниже в `chat_sql`. В Compose проверьте `docker compose ps`, логи старта Chat и выполните запросы через psql в `chat_db`. Ожидаются успешные V1, V2 и V3 по одному разу, пустой результат второго запроса и отсутствие новых событий за старую переписку. Сверьте число сообщений и контрольные строки с копией.
 
 ```sql
-SELECT version, success, checksum FROM flyway_schema_history WHERE version IN ('1','2') ORDER BY version;
+SELECT version, success, checksum FROM flyway_schema_history WHERE version IN ('1','2','3') ORDER BY version;
 SELECT c.id FROM chat c LEFT JOIN message m ON m.chat_id=c.id GROUP BY c.id
 HAVING c.last_position <> count(m.id) OR c.last_position <> coalesce(max(m.created_position),0)
     OR bool_or(m.version <> 1);
@@ -103,6 +103,10 @@ SELECT (SELECT count(*) FROM message_change), (SELECT count(*) FROM message_outb
 ```
 
 Проверка равенства счётчика числу строк применима только сразу после первого перехода до новых команд. После открытия записи учитывайте [ограничения отката](delivery.md#переход-на-v2-и-откат).
+
+## Первое обновление с V2 до V3
+
+Соблюдайте [порядок поставки и границу отката](delivery.md#переход-на-v3-и-откат). Для остановки всех реплик и копии БД примените команды [предыдущего раздела](#первое-обновление-с-flyway-v1-до-v2). В Compose перед обновлением выполните `docker compose stop chat-service`. Перед стартом убедитесь в отсутствии работающих процессов Chat. Сравните с копией ID и число пользователей, составы и позиции чатов, версии сообщений, event_id журнала и outbox. В V3 прежние строки `app_user` должны получить `ACTIVE` и пустую пару issuer/subject. Войдите заново. JWT до этого обновления больше не принимаются.
 
 ## Весь проект · локальный k3d
 
@@ -157,3 +161,14 @@ curl --cacert "${TMPDIR:-/tmp}/vtelegramme-ca.crt" -fsS \
 **Повторный запуск и откат.** Сохраняйте `AUTH=1` при каждом обновлении с Keycloak. Обычный `make local-up` удаляет компоненты Keycloak из релиза. PVC `data-chat-keycloak-db-0` и три Secret остаются. Включение флага возвращает прежний realm. Если у существующего PVC потерян `chat-keycloak-db`, восстановите исходный Secret с обоими паролями из защищённой копии. При истечении сертификата перевыпустите Secret `chat-keycloak-tls` и обновите доверие тестового профиля. Удаление кластера уничтожает локальные данные.
 
 [Импорт JSON](../../deploy/chart/vtelegramme-realm.json) создаёт отсутствующий realm. Изменения уже созданного realm проводите отдельной версионированной миграцией через Admin REST API с проверкой на копии и планом возврата. Обновляйте JSON для новых установок вместе с миграцией. Откат Helm не отменяет изменения в самой БД.
+
+
+### Изолированный Chat с Keycloak
+
+`AUTH=1` сохраняет старый вход Angular. Для OIDC нужен отдельный релиз и чистая база. [Overlay](../../deploy/values-oidc.yaml) применяйте последним. Там указано только имя отдельного Secret `chat-deletion` с ключом `CHAT_KEYCLOAK_CLIENT_SECRET`. Сгенерируйте случайный секрет, минимум 32 байта. Передайте его отдельно от bootstrap и `chat-web`. Клиент импорта выключен до настройки. Не передавайте секрет в Helm values, командную строку, логи или репозиторий.
+
+1. В выделенном realm нового или существующего Keycloak 26.8.2 выполните `node deploy/configure-deletion.mjs` из корня с переменными окружения `KEYCLOAK_URL` (HTTPS либо loopback), `KEYCLOAK_ADMIN_TOKEN` администратора настройки и `CHAT_KEYCLOAK_CLIENT_SECRET`. Удалите служебные переменные из окружения после вызова. Скрипт повторяемый. Он настраивает только `chat-deletion`, ограничивает scope роли и назначает service account роль `realm-management/manage-users`. Она шире удаления, поэтому нужен отдельный realm. В [26.8.2](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/AdminRoot.java) нужен также scope `kc-admin-api` и соответствующая аудитория Admin REST.
+2. Запустите Chat без `legacy-auth` с `CHAT_KEYCLOAK_ISSUER=https://auth.localhost:8443/realms/vtelegramme`, `CHAT_KEYCLOAK_SERVER=http://chat-keycloak:8080` для локального релиза chat, `CHAT_KEYCLOAK_REALM=vtelegramme` и этим Secret. Адрес server задаётся без конечной косой черты. Для другого релиза замените DNS сервиса. Внутренний HTTP допускается на локальном стенде. Проверяйте `/api/users/me` с access token клиента `chat-web`. Прежний интерфейс требует `legacy-auth` до AUTH-03.
+3. При раздельных адресах UI и API разрешённые origins задаются через `CHAT_CLIENT_ORIGINS` списком через запятую. По умолчанию разрешены `http://localhost:4200`, `http://127.0.0.1:4200` и `http://localhost:8081`. Для SockJS разрешены запросы с credentials только с доверенных origins.
+
+Для проверок без k3d из корня подготовьте JDK 21, Docker, Node.js, установленный Chrome, `npm ci --prefix deploy/auth-test`, `sh backend/chat/gradlew -p backend/chat bootJar`, `npm ci --prefix frontend/web` и `npm --prefix frontend/web run build`. [Проверка PKCE](../../deploy/auth-test/chat.mjs) запускается командой `node deploy/auth-test/chat.mjs`, [прежнего UI](../../deploy/auth-test/legacy.mjs) — `node deploy/auth-test/legacy.mjs`. Обе используют временные БД и loopback. Старый клиент проверяется в двух вкладках со сроком access token 18 секунд.
