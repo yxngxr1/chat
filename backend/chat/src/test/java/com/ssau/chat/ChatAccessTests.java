@@ -4,6 +4,7 @@ import com.ssau.chat.entity.*;
 import com.ssau.chat.entity.enums.ChatType;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.repository.*;
+import com.ssau.chat.service.MessageService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ class ChatAccessTests extends PostgresTest {
     @Autowired ChatRepository chats;
     @Autowired ChatUserRepository members;
     @Autowired MessageRepository messages;
+    @Autowired MessageService messageService;
     @Autowired EntityManager entityManager;
 
     UserEntity creator, member, outsider, former, admin;
@@ -48,7 +50,9 @@ class ChatAccessTests extends PostgresTest {
         members.save(new ChatUserEntity(group, member, FIXTURE_TIME));
         members.save(new ChatUserEntity(other, creator, FIXTURE_TIME));
         members.save(new ChatUserEntity(other, former, FIXTURE_TIME));
-        original = messages.save(MessageEntity.builder().sentAt(FIXTURE_TIME).chat(group).sender(member).content("original").build());
+        entityManager.flush();
+        long id = messageService.sendMessage(group.getId(), "original", member).getId();
+        original = messages.findById(id).orElseThrow();
         reload();
     }
 

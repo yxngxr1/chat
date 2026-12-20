@@ -36,6 +36,7 @@ public class ChatService {
     private final ChatTime time;
 
     private final ChatAccessPolicy accessPolicy;
+    private final MessageService messageService;
 
     private final UserServiceHelper userServiceHelper;
     private final ChatServiceHelper chatServiceHelper;
@@ -263,6 +264,7 @@ public class ChatService {
 
         accessPolicy.requireCreator(chat, userDetails.getId());
 
+        messageService.recordChatDeletion(chat);
         chatRepository.delete(chat);
 
     }

@@ -12,8 +12,8 @@ sequenceDiagram
     B->>S: Подписка на личную очередь
     A->>S: SEND /app/chat
     S->>S: Проверить DTO и членство отправителя
-    S->>P: Сохранить сообщение
-    P-->>S: ID сохранённой записи
+    S->>P: Записать сообщение, позицию, журнал и outbox
+    P-->>S: Commit транзакции
     S->>P: Получить участников чата
     loop Каждый участник, включая отправителя
         S-->>B: Попытка доставки MessageDTO в очередь пользователя
@@ -21,7 +21,7 @@ sequenceDiagram
 ```
 
 - **Браузер.** Страница чатов открывает одно соединение через SockJS. Angular подписывается на `/user/{userId}/queue/messages`. Диалог публикует `chatId`, `senderId` и `content` в `/app/chat` и сразу очищает поле ввода. DTO требует `senderId`, а сервер берёт фактического автора из аутентифицированного principal. [Клиент STOMP](../../frontend/web/src/app/services/WebSocket.service.ts) · [Диалог](../../frontend/web/src/app/components/chat-dialog/chat-dialog.component.ts) · [Обработчик Spring](../../backend/chat/src/main/java/com/ssau/chat/service/WsMessageService.java)
-- **Запись и доставка.** HTTP и STOMP вызывают `MessageService.sendMessage`. После записи STOMP отправляет результат каждому текущему участнику, HTTP возвращает DTO вызывающему клиенту. Изменение и удаление проходят через HTTP. [REST-контроллер](../../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java) · [Запись](../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java)
+- **Запись и доставка.** HTTP и STOMP вызывают `MessageService.sendMessage`. Запись включает [изменение и событие outbox](data-search.md#позиции-и-события). После commit обработчик STOMP получает состав и рассылает DTO. При сбое брокера рассылка может прерваться. Сообщение сохранено даже при ошибке уведомления, ручной повтор может создать дубль. HTTP возвращает DTO вызывающему клиенту. Старая очередь не получает события от REST или outbox. Изменение и удаление проходят через HTTP. [REST-контроллер](../../backend/chat/src/main/java/com/ssau/chat/controller/MessageController.java) · [Запись](../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java)
 - **Текст.** POST, PUT и STOMP SEND требуют непустой `content` до 10 000 единиц UTF-16. При отказе HTTP возвращает 400, STOMP направляет ошибку в очередь отправителя. Сообщение и дата правки остаются прежними. [Правила записи](data-rules.md#сейчас) · [Снимок HTTP](../../backend/contracts/openapi.json)
 - **Границы доставки.** Брокер Spring находится в памяти одного процесса. Префикс `/user` задан и для simple broker, и для назначения пользователю. В коде клиент подписан по числовому ID, в STOMP principal загружается по имени пользователя. Эти детали важны при проверке адресации. Фабрика клиента повторно возвращает тот же SockJS-объект. [Конфигурация](../../backend/chat/src/main/java/com/ssau/chat/controller/WsConfig.java) · [Аутентификация соединения](../../backend/chat/src/main/java/com/ssau/chat/security/WsSecurityInterceptor.java) · [WS-ошибки](../../backend/chat/src/main/java/com/ssau/chat/exceptions/WsExceptionHandler.java)
 - **Прочтение.** В списке чатов Angular ведёт `unreadCount` в памяти, начинает с нуля и сбрасывает при выборе чата. Это состояние одной вкладки. [Сервис чатов](../../frontend/web/src/app/services/chat.service.ts) · [Список чатов](../../frontend/web/src/app/components/chat-list/chat-list.component.ts)
