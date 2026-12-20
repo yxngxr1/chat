@@ -2,9 +2,9 @@
 source deploy/common.sh
 
 case "${PROFILE:-test}" in
-  test) replicas=2 ;;
+  test|oidc) replicas=2 ;;
   local) replicas=1 ;;
-  *) fail "Use PROFILE=test or PROFILE=local" ;;
+  *) fail "Use PROFILE=test, PROFILE=oidc or PROFILE=local" ;;
 esac
 use_local_cluster
 kube rollout status "deployment/$release-gateway" --timeout=2m
@@ -36,7 +36,11 @@ check_service() {
     fail "Unexpected number of ready endpoints for $1"
 }
 check_service gateway "$replicas"
-check_service api "$replicas"
+if [[ ${PROFILE:-test} == oidc ]]; then
+  check_service api 1
+else
+  check_service api "$replicas"
+fi
 check_service web 1
 kube get secret "$release-gateway-tls" -o go-template='{{index .data "ca.crt" | base64decode}}' > "$run_dir/chat.crt"
 if [[ $replicas == 2 ]]; then

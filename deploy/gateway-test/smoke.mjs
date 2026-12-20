@@ -1,46 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
-import { request } from 'node:https';
+import { auth, gateway, origin } from './http.mjs';
 import WebSocket from 'ws';
 
 const [, , directory, profile] = process.argv;
-const origin = 'https://chat.localhost:8443';
-const auth = 'https://auth.localhost:8443';
 const events = 'wss://chat.localhost:8443/ws/events';
-const test = profile === 'test';
-
-// Resolve only the local test hosts. Keep hostname verification and SNI enabled.
-const tls = {
-  family: 4,
-  lookup: (_name, _options, callback) => callback(null, '127.0.0.1', 4),
-  ca: readFileSync(directory + '/chat.crt'),
-};
-const keycloak = test ? { ...tls, ca: readFileSync(directory + '/auth.crt') } : undefined;
-
-async function http(path, status, { base = origin, token, body, headers = {} } = {}) {
-  const options = base === auth ? keycloak : tls;
-  const req = request(base + path, {
-    ...options,
-    method: body ? 'POST' : 'GET',
-    headers: {
-      ...headers,
-      ...(token && { Authorization: 'Bearer ' + token }),
-      ...(body && { 'Content-Type': 'application/json' }),
-    },
-    signal: AbortSignal.timeout(10000),
-  });
-  const result = once(req, 'response');
-  req.end(body && JSON.stringify(body));
-  const [response] = await result;
-  assert.equal(response.statusCode, status, base + path + ' returned ' + response.statusCode);
-  let text = '';
-  response.setEncoding('utf8');
-  for await (const chunk of response) text += chunk;
-  console.log(status, base + path);
-  return { text, headers: response.headers };
-}
+const test = profile === 'test' || profile === 'oidc';
+const { tls, keycloak, http } = gateway(directory, test);
 
 function handshake(url, expected, options = {}) {
   const path = new URL(url).pathname;
@@ -121,17 +88,19 @@ const denied = await http('/api/users/me', 401);
 assert.equal(denied.headers['www-authenticate'], 'Bearer');
 assert.match(denied.headers['content-type'], /^application\/problem\+json/);
 assert.equal(JSON.parse(denied.text).code, 'authentication_required');
-const username = 'gw' + randomBytes(6).toString('hex');
-const user = await http('/api/users', 200, {
-  body: { username, email: username + '@example.test', password: randomBytes(16).toString('hex') },
-});
-const token = JSON.parse(user.text).accessToken;
-assert.ok(token);
-assert.equal(JSON.parse((await http('/api/users/me', 200, { token })).text).username, username);
+if (profile !== 'oidc') {
+  const username = 'gw' + randomBytes(6).toString('hex');
+  const user = await http('/api/users', 200, {
+    body: { username, email: username + '@example.test', password: randomBytes(16).toString('hex') },
+  });
+  const token = JSON.parse(user.text).accessToken;
+  assert.ok(token);
+  assert.equal(JSON.parse((await http('/api/users/me', 200, { token })).text).username, username);
+  await checkLegacy(token);
+}
 for (const path of ['/actuator/health/readiness', '/actuator/health/liveness', '/ws/events']) {
   await http(path, 404);
 }
-await checkLegacy(token);
 
 for (const path of ['/api/users/me', '/v3/api-docs', '/ws/events/', '/ws/events/extra']) {
   await handshake('wss://chat.localhost:8443' + path, 404);

@@ -146,7 +146,7 @@ deploy/auth-test/node_modules/.bin/playwright install firefox
 make local-delivery-smoke
 ```
 
-Команда включает проверку Gateway. Затем две сессии Firefox регистрируют тестовых пользователей в Keycloak через PKCE. [Клиент WSS](../../deploy/gateway-test/delivery.mjs) открывает три соединения и проверяет адресную доставку из Redis до и после отключения одного устройства. До PUB-01 тест сам публикует контрольные уведомления. Основной Angular ещё работает через STOMP.
+Команда включает проверку Gateway. Затем две сессии Firefox регистрируют тестовых пользователей в Keycloak через PKCE. [Клиент WSS](../../deploy/gateway-test/delivery.mjs) открывает три соединения и проверяет адресную доставку из Redis до и после отключения одного устройства. В test с прежним входом уведомления публикует сам тест. Для отправки через REST используйте [профиль OIDC](#изолированный-chat-с-keycloak). Основной Angular ещё работает через STOMP.
 
 Для ручного запроса получите публичный CA приложения. В браузере импортируйте его только во временный профиль.
 
@@ -201,6 +201,19 @@ curl --cacert "${TMPDIR:-/tmp}/vtelegramme-ca.crt" -fsS \
 
 
 ### Изолированный Chat с Keycloak
+
+Для проверки outbox нужны [зависимости проверки Delivery](#gateway-в-k3d) и отдельный кластер с чистой БД. Освободите порты 8081 и 8443. Пример для перехода с запущенного `delivery-demo` на том же Docker с сохранением томов.
+
+```sh
+k3d cluster stop delivery-demo
+export LOCAL_CLUSTER=publisher-demo
+make local-up PROFILE=oidc
+make local-delivery-smoke PROFILE=oidc
+```
+
+`PROFILE=oidc` применяет `values-oidc.yaml` поверх test, запускает одну реплику Chat и две Delivery. Пароль Redis берётся из Secret `chat-redis`. Проверка использует две сессии Keycloak, отправляет сообщения через HTTPS в SELF и PRIVATE и сверяет кадры WSS с UUID из outbox. Второй пользователь должен получить только PRIVATE. Для повторного запуска сохраняйте `LOCAL_CLUSTER` и `PROFILE=oidc`. Чтобы вернуться к прежнему кластеру, выполните `k3d cluster stop publisher-demo`, `export LOCAL_CLUSTER=delivery-demo` и `k3d cluster start "$LOCAL_CLUSTER"`.
+
+При первом запуске профиля создаётся Secret `chat-deletion`. Доставка не требует административных прав Keycloak. Для удаления учётных записей настройте отдельного клиента по шагу 1 ниже с тем же Secret.
 
 `AUTH=1` сохраняет старый вход Angular. Для OIDC нужен отдельный релиз и чистая база. [Overlay](../../deploy/values-oidc.yaml) применяйте последним. Там указано только имя отдельного Secret `chat-deletion` с ключом `CHAT_KEYCLOAK_CLIENT_SECRET`. Сгенерируйте случайный секрет, минимум 32 байта. Передайте его отдельно от bootstrap и `chat-web`. Клиент импорта выключен до настройки. Не передавайте секрет в Helm values, командную строку, логи или репозиторий.
 
