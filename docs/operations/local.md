@@ -60,9 +60,9 @@ curl -fsS http://localhost:8080/v3/api-docs > /dev/null
 
 ## Весь проект · локальный k3d
 
-Старый PVC со схемой Hibernate оставьте прежнему релизу. Для V1 используйте чистый стенд с отдельными PVC и Secret. Команда `make local-up` из корня `chat` собирает образы Chat и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API. Первая установка создаёт Secret с паролем БД и ключом JWT. Повторный запуск использует тот же Secret и PVC. При переносе прежнего стенда команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
+Старый PVC со схемой Hibernate оставьте прежнему релизу. Для V1 используйте чистый стенд с отдельными PVC и Secret. Из чистого рабочего дерева `make local-up` собирает образы Chat, Gateway и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API через Gateway. Первая установка создаёт Secret с паролем БД и ключом JWT и отдельный TLS Secret приложения. Повторный запуск использует прежние Secret и PVC. Команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
 
-Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня `chat` выполните:
+Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL с поддержкой `req -addext`, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня `chat` выполните
 
 ```sh
 make local-up
@@ -70,7 +70,36 @@ make local-up
 
 Откройте [интерфейс](http://localhost:8081) или отправьте из Bruno `GET http://localhost:8081/v3/api-docs`. Angular, API и SockJS доступны через один порт. Для проверки записи и истории запустите `make local-smoke`: команда регистрирует отдельного пользователя, создаёт чат и сообщение, обновляет Helm-релиз, перезапускает под PostgreSQL и читает сообщение через API.
 
-Для проверки двух реплик Chat выполните `make local-up VALUES=deploy/values-test.yaml`. Обычный `make local-up` возвращает одну реплику. Команда `k3d cluster stop vtelegramme` останавливает стенд с сохранением данных. Удаление кластера удаляет и его локальную базу.
+Для двух реплик Chat и Gateway выполните `make local-up VALUES=deploy/values-test.yaml`. Обычный `make local-up` возвращает по одной реплике. Команда `k3d cluster stop vtelegramme` останавливает стенд с сохранением данных. Удаление кластера удаляет и его локальную базу.
+
+### Gateway в k3d
+
+[Ingress](../../deploy/chart/templates/ingress.yaml) сохраняет порт 8081 и те же пути на `https://chat.localhost:8443`. Для TLS в первом терминале запустите проброс через Traefik. При включённом Keycloak он же обслуживает `auth.localhost`. Используйте одну команду проброса на выбор, `make local-tls` или прежнюю `make local-auth` при `AUTH=1`.
+
+```sh
+make local-up AUTH=1 VALUES=deploy/values-test.yaml
+make local-tls
+```
+
+Во втором терминале с тем же Docker установите тестовый клиент на Node.js 22 или новее. Тест использует публичные CA двух хостов из отдельных Secret. Системное хранилище доверия не меняется.
+
+```sh
+npm ci --prefix deploy/gateway-test --ignore-scripts
+make local-gateway-smoke
+```
+
+[Проверка](../../deploy/gateway-smoke.sh) сопоставляет Ingress и готовые поды с [HTTP-ответами и кадрами](../../deploy/gateway-test/smoke.mjs). Она создаёт отдельного пользователя Chat, проверяет JWT, старый SockJS/STOMP и обмен через `wss://chat.localhost:8443/ws/events` после 75 секунд простоя. Тестовая заглушка возвращает полученные данные. Отправляйте ей только тестовые строки. Проверка сессий Keycloak описана [ниже](#keycloak-в-k3d).
+
+Для ручного запроса получите публичный CA приложения. В браузере импортируйте его только во временный профиль.
+
+```sh
+bash -c 'source deploy/common.sh; use_local_cluster; kube get secret chat-gateway-tls -o json' |
+  jq -er '.data["ca.crt"] | @base64d' > "${TMPDIR:-/tmp}/vtelegramme-chat-ca.crt"
+curl --cacert "${TMPDIR:-/tmp}/vtelegramme-chat-ca.crt" --resolve chat.localhost:8443:127.0.0.1 \
+  -fsS https://chat.localhost:8443/v3/api-docs | jq .openapi
+```
+
+**Возврат к local.** При работающем пробросе выполните `make local-up` и `make local-gateway-smoke PROFILE=local`. Проверка ожидает отсутствие echo и 404 на новом пути. Для сохранения Keycloak при переходе используйте `make local-up AUTH=1`. При необходимости откатить весь чарт выберите прежнюю успешную ревизию через `helm history chat -n vtelegramme-local --kube-context k3d-vtelegramme` и выполните `helm rollback chat <ревизия> -n vtelegramme-local --kube-context k3d-vtelegramme --wait --timeout 8m`. Для обеих команд нужен kubeconfig этого кластера. В отдельном терминале Bash его можно получить через `source deploy/common.sh` и `use_local_cluster`. Откат к версии до GW-01 возвращает прямой маршрут API через Ingress. Сохраните локальные образы выбранной ревизии, PVC и Secret.
 
 ### Keycloak в k3d
 

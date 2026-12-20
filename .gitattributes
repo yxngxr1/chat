@@ -1,4 +1,5 @@
 /backend/chat/gradlew text eol=lf
+/backend/gateway/gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
 

@@ -81,15 +81,24 @@ changes=$(git status --porcelain)
 sha=$(git rev-parse HEAD)
 chat_image=$(build_image backend/chat vtelegramme/chat-service)
 web_image=$(build_image frontend/web vtelegramme/chat-web-ui)
+gateway_image=$(build_image backend/gateway vtelegramme/gateway)
+images=("$chat_image" "$web_image" "$gateway_image")
+rendered=$(helm template "$release" deploy/chart "${values[@]}")
+if grep -Fxq "  name: $release-echo" <<< "$rendered"; then
+  echo_image=$(build_image deploy/gateway-test vtelegramme/gateway-echo)
+  images+=("$echo_image")
+  values+=(--set-string echo.image="$echo_image")
+fi
 
 start_cluster
 use_local_cluster
-k3d image import "$chat_image" "$web_image" -c "$cluster"
+k3d image import "${images[@]}" -c "$cluster"
 kube create namespace "$namespace" --dry-run=client -o yaml | kube apply -f - >/dev/null
 ensure_credentials
 check_chat_schema
+source deploy/auth-secrets.sh
+ensure_local_tls "$release-gateway-tls" chat.localhost
 if [[ "${AUTH:-0}" == 1 ]]; then
-  source deploy/auth-secrets.sh
   ensure_auth_secrets
 fi
 
@@ -97,9 +106,11 @@ fi
 local_helm upgrade --install "$release" deploy/chart \
   "${values[@]}" \
   --set-string chat.image="$chat_image" --set-string web.image="$web_image" \
+  --set-string gateway.image="$gateway_image" \
   --wait --timeout 8m
 wait_for_ingress
 echo "UI, REST and SockJS: http://localhost:8081"
+echo "Run make local-tls for https://chat.localhost:8443"
 if [[ "${AUTH:-0}" == 1 ]]; then
-  echo "Run make local-auth for Keycloak at https://auth.localhost:8443"
+  echo "The same port forward serves https://auth.localhost:8443"
 fi
