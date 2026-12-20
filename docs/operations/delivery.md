@@ -7,7 +7,8 @@
 | Бэкенд | JDK 21, Gradle Wrapper 8.12.1, Spring Boot 3.4.4. Для [тестов записи](../../backend/chat/src/test/java/com/ssau/chat/ChatWriteTests.java) нужен Docker с доступом к PostgreSQL 17.9 через Testcontainers. Из `backend/chat/` выполнить `sh gradlew clean test bootJar`. Тесты сами запускают БД без локального `.env`. [Проверка старта](../../backend/chat/src/test/java/com/ssau/chat/MigrationTests.java) охватывает V1, повторный запуск и отказ на старой схеме. Результат — `build/libs/chat.jar`. Для запуска с настроенной БД выполнить `java -jar build/libs/chat.jar`. [Сборка](../../backend/chat/build.gradle.kts) · [Тест](../../backend/chat/src/test/java/com/ssau/chat/ChatApplicationTests.java) |
 | Образ бэкенда | `docker build -t chat-service:local backend/chat` из корня собирает `bootJar` на JDK 21 и копирует его в образ с JRE 21. Тесты запускаются отдельной командой из строки выше. Интерфейс поставляется отдельным контейнером. [Dockerfile](../../backend/chat/Dockerfile) |
 | Angular | Из `frontend/web/` выполнить `npm ci` и `npm run build`. `npm test` запускает Karma/Jasmine. Для HTTP-ошибок из `frontend/web/` выполнить `npm test -- --watch=false --browsers=ChromeHeadless --include='src/app/**/*.http-errors.spec.ts'`. Dockerfile собирает интерфейс через Node и отдаёт статику из nginx. [Скрипты](../../frontend/web/package.json) · [Конфигурация](../../frontend/web/angular.json) · [Dockerfile](../../frontend/web/Dockerfile) |
-| Состав версии | Оба Docker-контекста находятся в одном дереве. Локальный k3d маркирует оба образа полным SHA текущего коммита. [Версии](../repositories.md) |
+| API Gateway | JDK 21, Kotlin 2.3.21, Gradle Wrapper 8.14.9, Spring Boot 4.1.4 и Spring Cloud 2025.1.6. В `backend/gateway/` выполнить `sh gradlew clean build`, из корня — `docker build -t gateway:local backend/gateway`. [Сборка](../../backend/gateway/build.gradle.kts) · [Dockerfile](../../backend/gateway/Dockerfile) |
+| Состав версии | Локальный k3d маркирует образы Chat, Gateway, Angular и тестового echo полным SHA текущего коммита. Echo собирается только в test. [Версии](../repositories.md) |
 
 ### Проверка времени и переход на V1
 
@@ -46,8 +47,9 @@ done
 | `backend/chat/` | Сборка и тесты Java, образ из таблицы выше и `make contracts-check`. [ArchUnit](../../backend/chat/src/test/java/com/ssau/chat/ArchitectureTest.java) проверяет слои при каждом запуске JUnit. |
 | `frontend/web/` | Node 22, Chrome, `npm ci`, `npm test -- --watch=false --browsers=ChromeHeadless` и `npm run build` из каталога приложения. Изменения `src/app/api/` или `openapitools.json` дополнительно включают проверку контрактов. |
 | `backend/contracts/`, `Makefile`, `.github/workflows/`, `ci/` | Все присутствующие компоненты, контракты и Helm. |
-| `deploy/` | `bash deploy/check-chart.sh` из корня проверяет Helm с local и test, с Keycloak и без него, а также настройки OIDC-клиента. |
-| `delivery/`, `gateway/` | После появления модулей выполнить в соответствующем каталоге `go test -race ./...` с версией из go.mod или `sh gradlew clean build` с JDK 21. |
+| `deploy/` | `bash deploy/check-chart.sh` из корня проверяет Helm с local и test, с Keycloak и без него, маршруты, соответствие Service, пробы и настройки OIDC-клиента. Нужны Helm, jq и Ruby со стандартным YAML. |
+| `backend/gateway/` | Сборка, тесты и образ Gateway по таблице выше. Для обновления зависимостей выполнить `sh gradlew clean build --write-locks`, проверить [gradle.lockfile](../../backend/gateway/gradle.lockfile) и повторить сборку без записи версий. |
+| `delivery/` | После появления модуля выполнить в его каталоге `go test -race ./...` с версией из go.mod. |
 
 Для изменения зависимостей Chat из `backend/chat/` выполните `sh gradlew clean test bootJar --write-locks`, проверьте diff [gradle.lockfile](../../backend/chat/gradle.lockfile) и добавьте его вместе с изменением сборки. Повторите команду без `--write-locks`. Зафиксированы compile/runtime classpath и обработчики аннотаций основных и тестовых исходников. При обычной сборке отсутствующая или неполная блокировка останавливает Gradle.
 
@@ -56,8 +58,6 @@ done
 В GitHub Actions откройте Summary и артефакт `<job>-<merge SHA>`. В `result.json` указаны SHA базы, головы ветки и результата слияния, статусы этапов и, в зависимости от задачи, итоги Karma или список изменений контрактов. Для JUnit при наличии результатов прилагается `junit.xml`. [Обработчик](../../ci/report.py) исключает сырые логи, аргументы параметризованных тестов и тексты исключений. Для ArchUnit сохраняются имя правила и классы.
 
 ## План
-
-Kotlin вводить постепенно. Для Spring Cloud Gateway достаточно отдельного приложения со starter и конфигурацией маршрутов.
 
 ### Совместимость API
 
@@ -82,4 +82,4 @@ GitHub Actions и GHCR — внешние сервисы. Команды деп�
 
 ## Целевое покрытие
 
-В PR монорепозитория по затронутым путям проверяются Java, Go или Angular, нужные интеграции Testcontainers и изменившиеся HTTP/WSS-контракты. На кандидате выполняются Playwright, нагрузка, обрывы, потеря реплики, откат и восстановление из внешней копии. Для каждого уровня определены стенд, ожидаемый результат и артефакт ревью. [Матрица F1–F7 и N1–N5](coverage.md) · [Функциональные проверки](../backlog/quality/QA-01.md) · [Приёмка надёжности](../backlog/quality/QA-02.md)
+В PR монорепозитория по затронутым путям проверяются Java, Kotlin, Go или Angular, нужные интеграции Testcontainers и изменившиеся HTTP/WSS-контракты. На кандидате выполняются Playwright, нагрузка, обрывы, потеря реплики, откат и восстановление из внешней копии. Для каждого уровня определены стенд, ожидаемый результат и артефакт ревью. [Матрица F1–F7 и N1–N5](coverage.md) · [Функциональные проверки](../backlog/quality/QA-01.md) · [Приёмка надёжности](../backlog/quality/QA-02.md)
