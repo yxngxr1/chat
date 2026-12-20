@@ -2,9 +2,13 @@ gateway:
   image: vtelegramme/gateway:local
   replicas: 1
   tlsSecret: chat-gateway-tls
-echo:
+delivery:
   enabled: false
-  image: vtelegramme/gateway-echo:local
+  image: vtelegramme/delivery:local
+  origin: https://chat.localhost:8443
+  channelEnv: test
+redis:
+  image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 chat:
   legacyAuth: false
   issuer: https://auth.localhost:8443/realms/vtelegramme

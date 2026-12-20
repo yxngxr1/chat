@@ -26,9 +26,21 @@ sequenceDiagram
 - **Границы доставки.** Брокер Spring находится в памяти одного процесса. Клиент подписывается на `/user/{свой ID}/queue/messages`. После проверки Spring получает `/user/queue/messages`, префикс simple broker — `/queue`. На SEND, SUBSCRIBE и перед доставкой проверяются срок JWT и активность профиля. При смене токена после PUT клиент создаёт новый SockJS и одну подписку с прежним ID. Запоздалый ответ из прежней сессии отбрасывается. [Конфигурация](../../backend/chat/src/main/java/com/ssau/chat/controller/WsConfig.java) · [Аутентификация соединения](../../backend/chat/src/main/java/com/ssau/chat/security/WsSecurityInterceptor.java) · [WS-ошибки](../../backend/chat/src/main/java/com/ssau/chat/exceptions/WsExceptionHandler.java)
 - **Прочтение.** В списке чатов Angular ведёт `unreadCount` в памяти, начинает с нуля и сбрасывает при выборе чата. Это состояние одной вкладки. [Сервис чатов](../../frontend/web/src/app/services/chat.service.ts) · [Список чатов](../../frontend/web/src/app/components/chat-list/chat-list.component.ts)
 
+### Go Delivery в k3d
+
+[Delivery](../../backend/delivery/events.go) обслуживает `/ws/events` отдельно от старого Angular. В [демо](../operations/local.md#gateway-в-k3d) через Gateway подключается тестовый клиент. Первая команда — auth с access token Keycloak. Для каждого сокета сервер подписывается на один канал Redis и после подтверждения возвращает ready. При истечении токена или разрыве Redis соединение закрывается. Текст сообщения в канале запрещён.
+
+[Ключ](../../backend/delivery/auth.go) для издателя и подписчика — `chat:<env>:v1:user:<digest>`. Для test значение env равно `test`. Digest — SHA-256 в нижнем hex от UTF-8 issuer, одного нулевого байта и UTF-8 subject без нормализации. [Пример для PUB-01](../../backend/contracts/examples/redis.json)
+
 ## План
 
-[Проект HTTP](../../backend/contracts/planned/openapi.yaml) и [проект WSS](../../backend/contracts/asyncapi.yaml) связаны [общим сценарием восстановления](../../backend/contracts/tools/recovery.mjs). Пока операция не реализована, она остаётся в проекте. При реализации сверяем примеры с ответом Springdoc, переносим их в проверки действующего API и удаляем реализованную часть проекта.
+**Демо.** Angular отправляет один POST через Gateway. Один издатель в Chat публикует уведомление из outbox участникам через Redis. Go Delivery пересылает его по WSS. Получатель запрашивает последнюю страницу истории по REST при подключении и после уведомления. Когда входящее сообщение видно в активном диалоге, Chat сохраняет максимальную позицию чтения. Отправитель получает событие read и запрашивает состояние. [Критерии демо](../roadmap/2026-Q4.md#приёмка-квартала)
+
+### Расширение после демо
+
+Далее описана полная версия с повторами, курсорами, общей подпиской на пользователя и подтверждением доставки.
+
+[Проект HTTP](../../backend/contracts/planned/openapi.yaml) и [контракт WSS](../../backend/contracts/asyncapi.yaml) связаны [общим сценарием восстановления](../../backend/contracts/tools/recovery.mjs). Пока операция не реализована, она остаётся в проекте. При реализации сверяем примеры с ответом Springdoc, переносим их в проверки действующего API и удаляем реализованную часть проекта.
 
 | Событие | Поведение и смысл |
 |---|---|

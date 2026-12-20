@@ -1,0 +1,6 @@
+{
+  "environment": "test",
+  "issuer": "https://auth.localhost:8443/realms/vtelegramme",
+  "subject": "user-42",
+  "channel": "chat:test:v1:user:6ba4e85a08f8032e9b8d46aa662eb3d98168ef1dd79d2edeca7e4f033f15f68c"
+}

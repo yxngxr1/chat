@@ -6,11 +6,12 @@
 |---|---|
 | `backend/chat/` | Spring. [Запуск](../backend/chat/src/main/java/com/ssau/chat/ChatApplication.java) · [Gradle](../backend/chat/build.gradle.kts) · [Конфигурация](../backend/chat/src/main/resources/application.yaml) |
 | `backend/gateway/` | Kotlin и Spring Cloud Gateway Server WebFlux. [Маршруты](../backend/gateway/src/main/kotlin/com/ssau/gateway/GatewayApplication.kt) · [Конфигурация](../backend/gateway/src/main/resources/application.yaml) · [Тесты](../backend/gateway/src/test/kotlin/com/ssau/gateway/GatewayTests.kt) · [Gradle](../backend/gateway/build.gradle.kts) |
-| `backend/contracts/` | [Снимок OpenAPI](../backend/contracts/openapi.json) · [Проект HTTP](../backend/contracts/planned/openapi.yaml) · [Проект WebSocket](../backend/contracts/asyncapi.yaml) · [Примеры](../backend/contracts/examples) |
+| `backend/delivery/` | Go. [Запуск](../backend/delivery/main.go) · [WebSocket и Redis](../backend/delivery/events.go) · [JWT и адресация](../backend/delivery/auth.go) · [Тесты](../backend/delivery/events_test.go) |
+| `backend/contracts/` | [Снимок OpenAPI](../backend/contracts/openapi.json) · [Проект HTTP](../backend/contracts/planned/openapi.yaml) · [Протокол WebSocket](../backend/contracts/asyncapi.yaml) · [Примеры](../backend/contracts/examples) |
 | `frontend/web/` | Angular. [Маршруты](../frontend/web/src/app/app.routes.ts) · [HTTP-перехватчики](../frontend/web/src/app/app.config.ts) · [Адрес API](../frontend/web/public/runtime-config.js) |
 | Корень и `deploy/` | [Compose](../docker-compose.yaml) · [Makefile](../Makefile) · [Helm](../deploy/chart) · [k3d](../deploy/k3d.yaml) |
 
-В [k3d](operations/local.md#gateway-в-k3d) Ingress направляет API в Gateway, а текущий SockJS — прямо в Chat. В test `/ws/events` ведёт через Gateway к [echo](../deploy/gateway-test/echo.mjs). По [плану](architecture.md#целевая-схема) его заменит Delivery Service на Go.
+В [k3d](operations/local.md#gateway-в-k3d) Ingress направляет API в Gateway, а текущий SockJS — прямо в Chat. В test с Keycloak `/ws/events` ведёт через Gateway к [Go Delivery](../deploy/chart/templates/delivery.yaml).
 
 ## История переноса
 

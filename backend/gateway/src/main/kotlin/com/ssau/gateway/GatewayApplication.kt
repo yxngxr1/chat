@@ -38,10 +38,13 @@ class GatewayApplication {
                     val request = exchange.request
                     val headers = request.headers
                     request.method == HttpMethod.GET &&
-                        request.uri.rawPath == "/ws/events" &&
+                        request.uri.rawPath == "/ws/events" && request.uri.rawQuery == null &&
                         headers.isWebSocketUpgrade() &&
                         headers["X-Forwarded-Proto"] == listOf("wss") &&
-                        (headers.origin == null || headers[HttpHeaders.ORIGIN] == listOf(targets.eventsOrigin))
+                        (!headers.containsHeader(HttpHeaders.ORIGIN) || headers[HttpHeaders.ORIGIN] == listOf(targets.eventsOrigin))
+                }.filters { filters ->
+                    // Without Origin the downstream WS client would invent the internal service origin.
+                    filters.setRequestHeader(HttpHeaders.ORIGIN, targets.eventsOrigin)
                 }.uri(targets.eventsUri)
             }
         }

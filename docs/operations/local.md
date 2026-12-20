@@ -110,7 +110,7 @@ SELECT (SELECT count(*) FROM message_change), (SELECT count(*) FROM message_outb
 
 ## Весь проект · локальный k3d
 
-Старый PVC со схемой Hibernate оставьте прежнему релизу. Для V1 используйте чистый стенд с отдельными PVC и Secret. Из чистого рабочего дерева `make local-up` собирает образы Chat, Gateway и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API через Gateway. Первая установка создаёт Secret с паролем БД и ключом JWT и отдельный TLS Secret приложения. Повторный запуск использует прежние Secret и PVC. Команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
+Старый PVC со схемой Hibernate оставьте прежнему релизу. Для V1 используйте чистый стенд с отдельными PVC и Secret. Из чистого рабочего дерева `make local-up` собирает образы Chat, Gateway и Angular с тегом по SHA текущего коммита, поднимает PostgreSQL и дожидается ответа API через Gateway. Первая установка создаёт Secret с паролем БД и ключом JWT и отдельный TLS Secret приложения. Повторный запуск использует прежние Secret и PVC. По умолчанию команда использует кластер `vtelegramme`, релиз Helm `chat` и namespace `vtelegramme-local`. [Карточка и проверенные версии](../backlog/operations/OPS-01.md)
 
 Понадобятся работающий Docker, Git, Make, Bash, curl, jq, OpenSSL с поддержкой `req -addext`, Python 3 и доступные в PATH k3d 5.8.3, Helm 3.17.3 и kubectl 1.32.3. В первом терминале из корня `chat` выполните
 
@@ -124,21 +124,29 @@ make local-up
 
 ### Gateway в k3d
 
-[Ingress](../../deploy/chart/templates/ingress.yaml) сохраняет порт 8081 и те же пути на `https://chat.localhost:8443`. Для TLS в первом терминале запустите проброс через Traefik. При включённом Keycloak он же обслуживает `auth.localhost`. Используйте одну команду проброса на выбор, `make local-tls` или прежнюю `make local-auth` при `AUTH=1`.
+Новый кластер публикует HTTP на `127.0.0.1:8081` и HTTPS на `127.0.0.1:8443`. [Ingress](../../deploy/chart/templates/ingress.yaml) принимает приложение на `https://chat.localhost:8443` и Keycloak на `https://auth.localhost:8443`. Оба порта должны быть свободны при запуске.
+
+Если в старом кластере есть данные, остановите его с сохранением томов и выберите отдельный кластер для демо командой `export LOCAL_CLUSTER=delivery-demo`. В каждом терминале используйте один Docker и то же имя кластера. При первом запуске `local-up` создаст кластер с отдельной базой.
 
 ```sh
 make local-up AUTH=1 VALUES=deploy/values-test.yaml
-make local-tls
-```
-
-Во втором терминале с тем же Docker установите тестовый клиент на Node.js 22 или новее. Тест использует публичные CA двух хостов из отдельных Secret. Системное хранилище доверия не меняется.
-
-```sh
 npm ci --prefix deploy/gateway-test --ignore-scripts
 make local-gateway-smoke
 ```
 
-[Проверка](../../deploy/gateway-smoke.sh) сопоставляет Ingress и готовые поды с [HTTP-ответами и кадрами](../../deploy/gateway-test/smoke.mjs). Она создаёт отдельного пользователя Chat, проверяет JWT, старый SockJS/STOMP и обмен через `wss://chat.localhost:8443/ws/events` после 75 секунд простоя. Тестовая заглушка возвращает полученные данные. Отправляйте ей только тестовые строки. Проверка сессий Keycloak описана [ниже](#keycloak-в-k3d).
+В старых кластерах без порта 8443 команду `make local-tls` выполняют в отдельном терминале. Она использует временный проброс через kubectl. Если после закрытия WSS появляется `broken pipe`, для демо используйте новый кластер с портом на балансировщике. В новых кластерах `make local-tls` только подтверждает наличие порта.
+
+[Проверка](../../deploy/gateway-smoke.sh) сверяет Ingress, поды и [ответы Gateway](../../deploy/gateway-test/smoke.mjs). Она создаёт пользователя Chat, проверяет старый SockJS/STOMP, запрет параметров URL и отказ гостю или неверному токену в `wss://chat.localhost:8443/ws/events`.
+
+**Go Delivery.** В test с AUTH=1 [чарт](../../deploy/chart/templates/delivery.yaml) поднимает две реплики и внутренний Redis. Пароль создаётся в Secret `chat-redis`. В local и без Keycloak маршрут событий выключен. Для сквозного теста на том же стенде нужны зависимости Gateway выше и NSS certutil из [проверки входа](#keycloak-в-k3d).
+
+```sh
+npm ci --prefix deploy/auth-test --ignore-scripts
+deploy/auth-test/node_modules/.bin/playwright install firefox
+make local-delivery-smoke
+```
+
+Команда включает проверку Gateway. Затем две сессии Firefox регистрируют тестовых пользователей в Keycloak через PKCE. [Клиент WSS](../../deploy/gateway-test/delivery.mjs) открывает три соединения и проверяет адресную доставку из Redis до и после отключения одного устройства. До PUB-01 тест сам публикует контрольные уведомления. Основной Angular ещё работает через STOMP.
 
 Для ручного запроса получите публичный CA приложения. В браузере импортируйте его только во временный профиль.
 
@@ -149,7 +157,7 @@ curl --cacert "${TMPDIR:-/tmp}/vtelegramme-chat-ca.crt" --resolve chat.localhost
   -fsS https://chat.localhost:8443/v3/api-docs | jq .openapi
 ```
 
-**Возврат к local.** При работающем пробросе выполните `make local-up` и `make local-gateway-smoke PROFILE=local`. Проверка ожидает отсутствие echo и 404 на новом пути. Для сохранения Keycloak при переходе используйте `make local-up AUTH=1`. При необходимости откатить весь чарт выберите прежнюю успешную ревизию через `helm history chat -n vtelegramme-local --kube-context k3d-vtelegramme` и выполните `helm rollback chat <ревизия> -n vtelegramme-local --kube-context k3d-vtelegramme --wait --timeout 8m`. Для обеих команд нужен kubeconfig этого кластера. В отдельном терминале Bash его можно получить через `source deploy/common.sh` и `use_local_cluster`. Откат к версии до GW-01 возвращает прямой маршрут API через Ingress. Сохраните локальные образы выбранной ревизии, PVC и Secret.
+**Возврат к local.** Выполните `make local-up` и `make local-gateway-smoke PROFILE=local`. Проверка ожидает отсутствие Delivery и 404 на новом пути. Для сохранения Keycloak при переходе используйте `make local-up AUTH=1`. Не направляйте токены в старые версии test с echo. При необходимости откатить весь чарт выберите успешную ревизию с выключенным маршрутом событий через `helm history chat -n vtelegramme-local --kube-context "k3d-${LOCAL_CLUSTER:-vtelegramme}"` и выполните `helm rollback chat <ревизия> -n vtelegramme-local --kube-context "k3d-${LOCAL_CLUSTER:-vtelegramme}" --wait --timeout 8m`. Для обеих команд нужен kubeconfig этого кластера. В отдельном терминале Bash его можно получить через `source deploy/common.sh` и `use_local_cluster`. Откат к версии до GW-01 возвращает прямой маршрут API через Ingress. Сохраните локальные образы выбранной ревизии, PVC и Secret.
 
 ### Keycloak в k3d
 
@@ -164,9 +172,9 @@ make local-up AUTH=1
 make local-auth
 ```
 
-Первая команда применяет [values-auth.yaml](../../deploy/values-auth.yaml) поверх local. Для двух реплик Chat используйте `make local-up AUTH=1 VALUES=deploy/values-test.yaml`. Вторая команда держит проброс `127.0.0.1:8443 → kube-system/svc/traefik:443`. Оставьте её работающей. Для остановки проброса нажмите Ctrl+C. После перезапуска Traefik запустите проброс повторно.
+Первая команда применяет [values-auth.yaml](../../deploy/values-auth.yaml) поверх local. Для двух реплик Chat используйте `make local-up AUTH=1 VALUES=deploy/values-test.yaml`. Вторая команда проверяет наличие порта 8443. Только для старых кластеров она держит проброс через kubectl до Ctrl+C.
 
-**Проверка входа.** Во втором терминале нужны Node.js 22 или новее, npm и NSS `certutil` (в macOS пакет Homebrew `nss`, в Ubuntu — `libnss3-tools`). Оба терминала должны использовать один Docker. При первом запуске установите зависимости теста.
+**Проверка входа.** Нужны Node.js 22 или новее, npm и NSS `certutil` (в macOS пакет Homebrew `nss`, в Ubuntu — `libnss3-tools`). Оба терминала должны использовать один Docker. При первом запуске установите зависимости теста.
 
 ```sh
 npm ci --prefix deploy/auth-test --ignore-scripts

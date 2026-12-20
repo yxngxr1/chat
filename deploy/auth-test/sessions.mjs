@@ -80,7 +80,7 @@ async function token(page, form, expectError) {
   assert.ok(Array.isArray(claims.aud));
   assert.ok(['chat-api', 'delivery-api'].every(consumer => claims.aud.includes(consumer)));
   assert.ok(claims.realm_access.roles.includes('chat-user'));
-  return { ...claims, refresh };
+  return { ...claims, refresh, jwt };
 }
 
 async function exchange(page, flow, badVerifier = false) {
@@ -104,18 +104,19 @@ async function login(page, name, secret) {
   await page.locator('#kc-login').click();
 }
 
-async function register(page) {
+async function register(page, name) {
   step = 'registration';
   const flow = request();
   await page.goto(flow.url.href);
   await page.getByRole('link', { name: 'Register' }).click();
   for (const [field, value] of Object.entries({
-    username, firstName: 'Local', lastName: 'Smoke', email: username + '@example.test',
+    username: name, firstName: 'Local', lastName: 'Smoke', email: name + '@example.test',
     password, 'password-confirm': password
   })) await page.locator('#' + field).fill(value);
   await page.locator('[type=submit]').last().click();
   const first = await exchange(page, flow);
   assert.ok(!first.realm_access.roles.includes('chat-admin'));
+  if (process.argv[3] === '--delivery') return first;
   step = 'edit profile';
   const profile = request({ kc_action: 'UPDATE_PROFILE' });
   await page.goto(profile.url.href);
@@ -144,7 +145,14 @@ async function register(page) {
 
 async function run() {
   const a = await openBrowser('first');
-  let first = await register(a);
+  let first = await register(a, username);
+  if (process.argv[3] === '--delivery') {
+    const other = await register(await openBrowser('other'), newName);
+    step = 'Delivery WSS';
+    const { checkDelivery } = await import('../gateway-test/delivery.mjs');
+    await checkDelivery(dir, first, other);
+    return;
+  }
   console.log('PASS registration, profile, password, JWT signature and claims');
   step = 'second login';
   const b = await openBrowser('second');

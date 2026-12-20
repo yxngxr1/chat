@@ -1,7 +1,7 @@
 # Shared by the Bash commands invoked from the repository root.
 set -euo pipefail
 
-cluster=vtelegramme
+cluster=${LOCAL_CLUSTER:-vtelegramme}
 namespace=vtelegramme-local
 context="k3d-$cluster"
 release=chat
@@ -31,6 +31,11 @@ local_helm() {
 }
 
 forward_tls() {
+  if docker port "k3d-$cluster-serverlb" 443/tcp 2>/dev/null | grep -Fxq '127.0.0.1:8443'; then
+    echo "TLS already available on 127.0.0.1:8443"
+    return
+  fi
+  # Older clusters only mapped port 8081.
   kubectl --context "$context" -n kube-system port-forward --address 127.0.0.1 svc/traefik 8443:443
 }
 
