@@ -3,7 +3,15 @@ set -euo pipefail
 
 bash deploy/test-local-up.sh
 
-helm lint deploy/chart
+helm lint deploy/chart -f deploy/values-oidc.yaml
+if helm template chat deploy/chart >/dev/null 2>&1; then
+  echo 'OIDC must require a referenced service Secret' >&2
+  exit 1
+fi
+oidc=$(helm template chat deploy/chart -f deploy/values-oidc.yaml)
+grep -Fq 'key: CHAT_KEYCLOAK_CLIENT_SECRET' <<< "$oidc"
+grep -Fq 'CHAT_KEYCLOAK_SERVER: "http://chat-keycloak:8080"' <<< "$oidc"
+if grep -Eq 'JWT_SECRET_KEY|legacy-auth|CHAT_DEMO_' <<< "$oidc"; then exit 1; fi
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
   for enabled in 0 1; do
     args=(-f "$values")
@@ -12,6 +20,8 @@ for values in deploy/values-local.yaml deploy/values-test.yaml; do
     fi
     helm lint deploy/chart "${args[@]}"
     rendered=$(helm template chat deploy/chart "${args[@]}")
+    grep -Fq 'SPRING_PROFILES_ACTIVE: "dev,legacy-auth"' <<< "$rendered"
+    grep -Fq 'type: Recreate' <<< "$rendered"
     if [[ $enabled == 1 ]]; then
       grep -Fq 'name: chat-keycloak-db' <<< "$rendered"
       grep -Fq 'host: auth.localhost' <<< "$rendered"
@@ -25,11 +35,16 @@ done
 
 jq -e '
   .realm == "vtelegramme" and (.users // [] | length == 0) and
-  (.clients | length == 1) and (.clients[0] |
+  (.clients | length == 2) and (.clients[1] |
+    .clientId == "chat-deletion" and .serviceAccountsEnabled and (has("secret") | not) and
+    (.enabled or .publicClient or .standardFlowEnabled or .directAccessGrantsEnabled or
+      .implicitFlowEnabled or .fullScopeAllowed | not) and
+    .defaultClientScopes == ["basic","roles"] and .optionalClientScopes == ["kc-admin-api"]
+  ) and (.clients[0] |
     .clientId == "chat-web" and .publicClient and (has("secret") | not) and
     .standardFlowEnabled and (.directAccessGrantsEnabled or .implicitFlowEnabled or .serviceAccountsEnabled | not) and
     .attributes["pkce.code.challenge.method"] == "S256" and
     .redirectUris == ["http://localhost:8081/"] and .webOrigins == ["http://localhost:8081"] and
-    (.optionalClientScopes | index("offline_access") == null)
+    (.optionalClientScopes | length == 0)
   )
 ' deploy/chart/vtelegramme-realm.json >/dev/null

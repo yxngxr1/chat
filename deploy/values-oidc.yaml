@@ -1,0 +1,7 @@
+# Only for an isolated release with a fresh Chat database.
+localDemo: false
+auth:
+  enabled: true
+chat:
+  legacyAuth: false
+  deletionSecret: chat-deletion

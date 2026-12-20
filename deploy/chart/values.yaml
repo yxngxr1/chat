@@ -1,4 +1,7 @@
 chat:
+  legacyAuth: false
+  issuer: https://auth.localhost:8443/realms/vtelegramme
+  deletionSecret: ""
   image: vtelegramme/chat-service:local
   replicas: 1
 web:

@@ -1,3 +1,4 @@
 localDemo: true
 chat:
+  legacyAuth: true
   replicas: 2

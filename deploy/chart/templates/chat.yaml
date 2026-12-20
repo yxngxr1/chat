@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   name: {{ .Release.Name }}-api
 spec:
+  strategy:
+    type: Recreate
   replicas: {{ .Values.chat.replicas }}
   selector:
     matchLabels:
@@ -32,8 +34,25 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ .Release.Name }}-config
-            - secretRef:
-                name: {{ .Values.existingSecret }}
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: POSTGRES_PASSWORD
+            {{- if .Values.chat.legacyAuth }}
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: JWT_SECRET_KEY
+            {{- else }}
+            - name: CHAT_KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "chat.deletionSecret is required for Keycloak" .Values.chat.deletionSecret | quote }}
+                  key: CHAT_KEYCLOAK_CLIENT_SECRET
+            {{- end }}
           startupProbe:
             httpGet:
               path: /v3/api-docs

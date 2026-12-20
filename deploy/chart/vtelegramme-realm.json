@@ -62,6 +62,22 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "chat-deletion",
+      "enabled": false,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["basic", "roles"],
+      "optionalClientScopes": ["kc-admin-api"],
+      "redirectUris": [],
+      "webOrigins": []
     }
   ]
 }
