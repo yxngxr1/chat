@@ -3,8 +3,17 @@ set -euo pipefail
 
 bash deploy/test-local-up.sh
 
-helm lint deploy/chart
-helm template chat deploy/chart | ruby deploy/check-gateway.rb chat default 0
+helm lint deploy/chart -f deploy/values-oidc.yaml
+if helm template chat deploy/chart >/dev/null 2>&1; then
+  echo 'OIDC must require a referenced service Secret' >&2
+  exit 1
+fi
+oidc=$(helm template chat deploy/chart -f deploy/values-oidc.yaml)
+grep -Fq 'key: CHAT_KEYCLOAK_CLIENT_SECRET' <<< "$oidc"
+grep -Fq 'CHAT_KEYCLOAK_SERVER: "http://chat-keycloak:8080"' <<< "$oidc"
+if grep -Eq 'JWT_SECRET_KEY|legacy-auth|CHAT_DEMO_' <<< "$oidc"; then exit 1; fi
+ruby deploy/check-gateway.rb chat default 1 <<< "$oidc"
+helm template chat deploy/chart --set chat.legacyAuth=true | ruby deploy/check-gateway.rb chat default 0
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
   profile=${values#deploy/values-}
   for enabled in 0 1; do
@@ -14,6 +23,9 @@ for values in deploy/values-local.yaml deploy/values-test.yaml; do
     fi
     helm lint deploy/chart "${args[@]}"
     rendered=$(helm template chat deploy/chart "${args[@]}")
+    grep -Fq 'SPRING_PROFILES_ACTIVE: "dev,legacy-auth"' <<< "$rendered"
+    grep -Fq 'CHAT_CLIENT_ORIGINS: "http://localhost:8081,https://chat.localhost:8443"' <<< "$rendered"
+    grep -Fq 'type: Recreate' <<< "$rendered"
     ruby deploy/check-gateway.rb chat "${profile%.yaml}" "$enabled" <<< "$rendered"
     helm template other deploy/chart "${args[@]}" | ruby deploy/check-gateway.rb other "${profile%.yaml}" "$enabled"
     if [[ $enabled == 1 ]]; then
@@ -29,11 +41,16 @@ done
 
 jq -e '
   .realm == "vtelegramme" and (.users // [] | length == 0) and
-  (.clients | length == 1) and (.clients[0] |
+  (.clients | length == 2) and (.clients[1] |
+    .clientId == "chat-deletion" and .serviceAccountsEnabled and (has("secret") | not) and
+    (.enabled or .publicClient or .standardFlowEnabled or .directAccessGrantsEnabled or
+      .implicitFlowEnabled or .fullScopeAllowed | not) and
+    .defaultClientScopes == ["basic","roles"] and .optionalClientScopes == ["kc-admin-api"]
+  ) and (.clients[0] |
     .clientId == "chat-web" and .publicClient and (has("secret") | not) and
     .standardFlowEnabled and (.directAccessGrantsEnabled or .implicitFlowEnabled or .serviceAccountsEnabled | not) and
     .attributes["pkce.code.challenge.method"] == "S256" and
     .redirectUris == ["http://localhost:8081/"] and .webOrigins == ["http://localhost:8081"] and
-    (.optionalClientScopes | index("offline_access") == null)
+    (.optionalClientScopes | length == 0)
   )
 ' deploy/chart/vtelegramme-realm.json >/dev/null

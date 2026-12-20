@@ -3,14 +3,21 @@ kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-config
 data:
+  CHAT_CLIENT_ORIGINS: "http://localhost:8081,https://chat.localhost:8443"
   DB_SERVER: {{ printf "%s-postgres" .Release.Name | quote }}
   POSTGRES_DB: {{ .Values.postgres.database | quote }}
   POSTGRES_USER: {{ .Values.postgres.user | quote }}
+  {{- if .Values.chat.legacyAuth }}
+  SPRING_PROFILES_ACTIVE: {{ ternary "dev,legacy-auth" "legacy-auth" .Values.localDemo | quote }}
   JWT_ACCESS_TOKEN_EXPIRATION: "3600"
   JWT_REFRESH_TOKEN_EXPIRATION: "604800"
   {{- if .Values.localDemo }}
-  SPRING_PROFILES_ACTIVE: dev
   CHAT_DEMO_USERNAME: admin
   CHAT_DEMO_EMAIL: admin@example.test
   CHAT_DEMO_PASSWORD: admin
+  {{- end }}
+  {{- else }}
+  CHAT_KEYCLOAK_ISSUER: {{ .Values.chat.issuer | quote }}
+  CHAT_KEYCLOAK_SERVER: {{ printf "http://%s-keycloak:8080" .Release.Name | quote }}
+  CHAT_KEYCLOAK_REALM: vtelegramme
   {{- end }}

@@ -11,7 +11,7 @@ erDiagram
     APP_USER ||--o{ MESSAGE : writes
 ```
 
-`app_user` содержит профиль, хеш пароля и роль. `chat` хранит создателя и тип `PRIVATE`, `GROUP` или `SELF`. В `chat_user` составной ключ из ID чата и пользователя. `message` содержит автора, чат, текст, даты создания и изменения. На пустой БД [Flyway создаёт таблицы и индекс истории](../../backend/chat/src/main/resources/db/migration/V1__init.sql) `(chat_id, sent_at)`. Hibernate проверяет схему через `ddl-auto=validate`. [Сущности](../../backend/chat/src/main/java/com/ssau/chat/entity) · [Индекс](../../backend/chat/src/main/java/com/ssau/chat/entity/MessageEntity.java) · [JPA](../../backend/chat/src/main/resources/application.yaml)
+`app_user` хранит [профиль и состояние аккаунта](data-rules.md), для активного локального пользователя также хеш пароля и роль. `chat` хранит создателя и тип `PRIVATE`, `GROUP` или `SELF`. В `chat_user` составной ключ из ID чата и пользователя. `message` содержит автора, чат, текст, даты создания и изменения. На пустой БД [Flyway создаёт таблицы и индекс истории](../../backend/chat/src/main/resources/db/migration/V1__init.sql) `(chat_id, sent_at)`. Hibernate проверяет схему через `ddl-auto=validate`. [Сущности](../../backend/chat/src/main/java/com/ssau/chat/entity) · [Индекс](../../backend/chat/src/main/java/com/ssau/chat/entity/MessageEntity.java) · [JPA](../../backend/chat/src/main/resources/application.yaml)
 
 Сервисы получают `Instant` от [общих часов](../../backend/chat/src/main/java/com/ssau/chat/service/ChatTime.java) и отбрасывают доли микросекунды перед записью в `timestamptz(6)`. HTTP и STOMP передают UTC с `Z`. [Диалог](../../frontend/web/src/app/components/chat-dialog/chat-dialog.component.ts) отображает время в зоне браузера. Для догрузки он передаёт исходный `sentAt` последней записи HTTP-страницы, сохраняя точность независимо от входящих сообщений STOMP.
 
@@ -22,7 +22,7 @@ erDiagram
 
 ### Позиции и события
 
-[Миграция V2](../../backend/chat/src/main/resources/db/migration/V2__message_events.sql) упорядочивает исходный снимок V1 по `(sent_at, id)` внутри каждого чата. У существующих сообщений версия 1. Даты и текст сохраняются, прежних событий в журнале нет. Счётчик `chat.last_position` равен размеру исходного снимка N. У пустого чата он равен нулю. Первое изменение получает N+1. Массовое заполнение новых чатов в профиле dev также создаёт исходный снимок. Добавление в существующий чат проходит через общую команду.
+[Миграция V2](../../backend/chat/src/main/resources/db/migration/V2__message_events.sql) упорядочивает исходный снимок V1 по `(sent_at, id)` внутри каждого чата. У существующих сообщений версия 1. Даты и текст сохраняются, прежних событий в журнале нет. Счётчик `chat.last_position` равен размеру исходного снимка N. У пустого чата он равен нулю. Первое изменение получает N+1. Массовое заполнение новых чатов с профилями `dev,legacy-auth` также создаёт исходный снимок. Добавление в существующий чат проходит через общую команду.
 
 [Команда записи](../../backend/chat/src/main/java/com/ssau/chat/service/MessageService.java) сначала блокирует чат, затем повторно проверяет членство и при необходимости читает сообщение и проверяет автора. Счётчик продвигается в той же транзакции. Следующий писатель в этом чате ждёт commit или rollback. В других чатах счётчики независимы. [Тест конкурентной записи](../../backend/chat/src/test/java/com/ssau/chat/MessageConcurrencyTests.java)
 

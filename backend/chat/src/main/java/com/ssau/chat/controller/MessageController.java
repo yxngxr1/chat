@@ -1,7 +1,7 @@
 package com.ssau.chat.controller;
 
 import com.ssau.chat.dto.Message.*;
-import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.security.ChatPrincipal;
 import com.ssau.chat.service.MessageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -35,8 +35,8 @@ public class MessageController {
     public MessageDTO sendMessage(
             @PathVariable Long chatId,
             @Valid @RequestBody MessageCreateRequest messageCreateRequest,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return messageService.sendMessage(chatId, messageCreateRequest.getContent(), userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return messageService.sendMessage(chatId, messageCreateRequest.getContent(), actor.id());
     }
 
     @Operation(summary = "Обновление сообщения", description = "Обновляет сообщение в чате")
@@ -45,16 +45,16 @@ public class MessageController {
             @PathVariable Long chatId,
             @PathVariable Long msgId,
             @Valid @RequestBody MessageUpdateRequest messageUpdateRequest,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return messageService.updateMessage(chatId, msgId, messageUpdateRequest, userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return messageService.updateMessage(chatId, msgId, messageUpdateRequest, actor.id());
     }
 
     @Operation(summary = "Получение всех сообщений чата", description = "Возвращает все сообщения для указанного чата")
     @GetMapping("/chat/{chatId}/all")
     public List<MessageDTO> getAllMessagesByChatId(
             @PathVariable Long chatId,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return messageService.getMessagesByChat(chatId, userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return messageService.getMessagesByChat(chatId, actor.id());
     }
 
     @Operation(summary = "Порционная выдача сообщений чата", description = "Возвращает сообщения указанного чата по указанному времени")
@@ -65,8 +65,8 @@ public class MessageController {
                     schema = @Schema(implementation = String.class, format = "date-time", pattern = UTC_DATE_TIME))
             @RequestParam(required = false) String localDateTime,
             @RequestParam(defaultValue = "100") int size,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return messageService.getMessagesBefore(chatId, parseCursor(localDateTime), size, userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return messageService.getMessagesBefore(chatId, parseCursor(localDateTime), size, actor.id());
     }
 
     private static Instant parseCursor(String value) {
@@ -84,7 +84,7 @@ public class MessageController {
     public void deleteMessage(
             @PathVariable Long chatId,
             @PathVariable Long msgId,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        messageService.deleteMessage(chatId, msgId, userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        messageService.deleteMessage(chatId, msgId, actor.id());
     }
 }

@@ -1,3 +1,5 @@
+import { HttpContext } from '@angular/common/http';
+import { ORIGINAL_SESSION } from '../../services/AuthInterceptor';
 import { CommonModule, DatePipe } from '@angular/common';
 import { Component, Inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -31,6 +33,7 @@ import { AuthService } from '../../services/auth.service';
 })
 export class UserDetailsDialogComponent {
   user: UserDTO;
+  private readonly original: string | null;
   password: string = '';
   isEditing = false;
   isSaving = false;
@@ -41,8 +44,8 @@ export class UserDetailsDialogComponent {
     private api: ApiService,
     private authService: AuthService
   ) {
-    this.user = { ...data.user }  
-    console.log(this.user.username)
+    this.user = { ...data.user };
+    this.original = authService.getAccessToken();
   }
 
   toggleEditing() {
@@ -50,22 +53,26 @@ export class UserDetailsDialogComponent {
   }
 
   saveChanges() {
-    if (!this.isEditing) return;
-      const updateRequest: UserUpdateRequest = {
-        username: this.user.username,
-        email: this.user.email,
-        ...(this.password ? { password: this.password } : {})
-      };
-      this.isSaving = true;
-  
-      this.api.apiService.updateUser(updateRequest).subscribe({
-        next: (jwtResponse) => {
-          this.authService.login(jwtResponse)
-          this.isSaving = false;
-          this.dialogRef.close(this.user); 
-        }
-      });
-      
-      this.isEditing = false;
+    if (!this.isEditing || this.isSaving) return;
+    const token = this.original;
+    const user = { ...this.user };
+    if (!this.authService.matches(token, user.id)) {
+      this.dialogRef.close();
+      return;
+    }
+    const update: UserUpdateRequest = {
+      username: user.username,
+      email: user.email,
+      ...(this.password ? { password: this.password } : {})
+    };
+    this.isSaving = true;
+    const context = new HttpContext().set(ORIGINAL_SESSION, token);
+    this.api.apiService.updateUser(update, 'body', false, { context }).subscribe({
+      next: jwt => {
+        this.authService.acceptProfileUpdate(token, jwt, user);
+        this.dialogRef.close();
+      },
+      error: () => this.isSaving = false
+    });
   }
 }

@@ -1,19 +1,16 @@
 package com.ssau.chat.controller;
 
-import com.ssau.chat.dto.Auth.LoginResponse;
-import com.ssau.chat.dto.User.UserCreateRequest;
 import com.ssau.chat.dto.User.UserDTO;
-import com.ssau.chat.dto.User.UserUpdateRequest;
-import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.security.ChatPrincipal;
 import com.ssau.chat.service.UserService;
+import com.ssau.chat.service.AccountDeletion;
+import com.ssau.chat.entity.enums.Role;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -30,37 +27,23 @@ public class UserController {
 
     private final UserService userService;
 
-    @Operation(summary = "Создание нового пользователя", description = "Создает нового пользователя и возвращает ответ с токеном")
-    @PostMapping
-    public LoginResponse createUser(
-            @RequestBody @Valid UserCreateRequest userCreateRequest) {
-        return userService.createUser(userCreateRequest);
-    }
-
-    @Operation(summary = "Обновление данных пользователя", description = "Обновляет информацию о пользователе")
-    @SecurityRequirement(name = "bearerAuth")
-    @PutMapping
-    public LoginResponse updateUser(
-            @RequestBody @Valid UserUpdateRequest userUpdateRequest,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return userService.updateUser(userUpdateRequest, userDetails);
-    }
+    private final AccountDeletion deletion;
 
     @Operation(summary = "Удаление пользователя", description = "Удаляет пользователя по ID")
     @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{userId}")
     public void deleteUser(
-            @PathVariable Long userId) {
-        userService.deleteUserById(userId);
+            @PathVariable Long userId, @AuthenticationPrincipal ChatPrincipal actor) {
+        deletion.delete(actor.id(), actor.roles().contains(Role.ROLE_ADMIN), userId);
     }
 
     @Operation(summary = "Удаление пользователя (себя)", description = "Удаляет пользователя по контексту")
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/me")
     public void deleteUser(
-            @AuthenticationPrincipal UserEntity userDetails) {
-        userService.deleteMe(userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        deletion.delete(actor.id(), false, actor.id());
     }
 
     @Operation(summary = "Получение информации о пользователе", description = "Возвращает информацию о пользователе по его ID")
@@ -75,8 +58,8 @@ public class UserController {
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/me")
     public UserDTO getMe(
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return userService.getUserById(userDetails.getId());
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return userService.getUserById(actor.id());
     }
 
     @Operation(summary = "Получение всех пользователей", description = "Возвращает список всех пользователей")
@@ -100,18 +83,18 @@ public class UserController {
     @GetMapping("/chat/{chatId}")
     public List<UserDTO> getUsersByChatId(
             @PathVariable Long chatId,
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return userService.getAllUsersByChatId(chatId, userDetails);
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return userService.getAllUsersByChatId(chatId, actor.id());
     }
 
     @Operation(summary = "Получить мою роль", description = "Возвращает роль пользователя в системе")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/my_role")
     public List<String> getUserRoles(
-            @AuthenticationPrincipal UserEntity userDetails) {
-        return userDetails.getAuthorities()
+            @AuthenticationPrincipal ChatPrincipal actor) {
+        return actor.roles()
                 .stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(Role::name)
                 .collect(Collectors.toList());
     }
 }

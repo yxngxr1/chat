@@ -162,8 +162,7 @@ export class ChatDialogComponent implements OnInit {
       senderId: this.curId,
       content: this.newMessage
     };
-    this.wsService.sendMessage('/app/chat', messagePayload);
-    this.newMessage = ''
+    if (this.wsService.sendMessage(messagePayload)) this.newMessage = '';
   }
 
   onDeleteChat(event: Event) {

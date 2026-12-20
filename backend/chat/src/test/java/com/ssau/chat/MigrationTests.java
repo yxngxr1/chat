@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.*;
 class MigrationTests extends PostgresTest {
     private ConfigurableApplicationContext start(String schema) {
         return new SpringApplicationBuilder(ChatApplication.class).run(
-                "--server.port=0", "--spring.profiles.active=test",
+                "--server.port=0", "--spring.profiles.active=test,legacy-auth",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(),
                 "--spring.datasource.hikari.schema=" + schema,
                 "--spring.datasource.username=" + postgres.getUsername(),
@@ -41,9 +41,19 @@ class MigrationTests extends PostgresTest {
             var db = first.getBean(JdbcTemplate.class);
             checksum = db.queryForObject(history, Integer.class);
             assertThat(db.queryForList("""
+                    SELECT indexname FROM pg_indexes WHERE tablename='app_user' AND schemaname='public'
+                    AND indexdef LIKE 'CREATE UNIQUE%WHERE%issuer IS NULL%ACTIVE%'
+                    """, String.class)).containsExactlyInAnyOrder("uq_local_username", "uq_local_email");
+            for (String invalid : List.of("NULL,NULL,NULL", "'issuer',NULL,1", "NULL,'subject',1")) {
+                assertThatThrownBy(() -> db.update("""
+                        INSERT INTO app_user(issuer,subject,profile_iat,username,email,created_at)
+                        VALUES (%s,'test','test@example.test',now())
+                        """.formatted(invalid))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            }
+            assertThat(db.queryForList("""
                     SELECT table_name || '.' || column_name || ':' || is_nullable FROM information_schema.columns
                     WHERE table_schema = 'public' AND data_type = 'timestamp with time zone' AND datetime_precision = 6
-                    """, String.class)).containsExactlyInAnyOrder("app_user.created_at:NO", "chat.created_at:NO",
+                    """, String.class)).containsExactlyInAnyOrder("app_user.created_at:NO", "app_user.retry_at:YES", "chat.created_at:NO",
                     "chat_user.joined_at:NO", "message.sent_at:NO", "message.updated_at:YES",
                     "message_change.recorded_at:NO", "message_change.sent_at:YES", "message_change.updated_at:YES",
                     "message_outbox.recorded_at:NO", "message_outbox.published_at:YES", "message_outbox.indexed_at:YES");
@@ -55,7 +65,7 @@ class MigrationTests extends PostgresTest {
                     "PRIMARY KEY (id)", "PRIMARY KEY (id)", "PRIMARY KEY (id)", "PRIMARY KEY (chat_id, user_id)",
                     "PRIMARY KEY (event_id)", "PRIMARY KEY (event_id)", "UNIQUE (chat_id, created_position)",
                     "UNIQUE (chat_id, \"position\")", "UNIQUE (message_id, version)",
-                    "UNIQUE (username)", "UNIQUE (email)", "FOREIGN KEY (creator_id) REFERENCES app_user(id)",
+                    "UNIQUE (issuer, subject)", "FOREIGN KEY (creator_id) REFERENCES app_user(id)",
                     "FOREIGN KEY (chat_id) REFERENCES chat(id)", "FOREIGN KEY (chat_id) REFERENCES chat(id)",
                     "FOREIGN KEY (user_id) REFERENCES app_user(id)", "FOREIGN KEY (user_id) REFERENCES app_user(id)");
             assertThat(db.queryForObject("SELECT pg_get_indexdef('idx_message_chat_id_sent_at'::regclass)", String.class))
@@ -112,12 +122,12 @@ class MigrationTests extends PostgresTest {
             sql.execute("DROP TABLE message_outbox");
         }
 
-        String history = "SELECT version,checksum FROM flyway_schema_history WHERE success AND version IN ('1','2') ORDER BY version";
+        String history = "SELECT version,checksum FROM flyway_schema_history WHERE success AND version IN ('1','2','3') ORDER BY version";
         List<Map<String, Object>> checksums;
         try (var first = start(schema)) {
             var db = first.getBean(JdbcTemplate.class);
             checksums = db.queryForList(history);
-            assertThat(checksums).hasSize(2);
+            assertThat(checksums).hasSize(3);
             assertThat(checksums.getFirst()).containsEntry("checksum", v1);
             assertThat(db.queryForList("SELECT last_position FROM chat ORDER BY id", Long.class)).containsExactly(3L, 1L, 0L);
             assertThat(db.queryForList("SELECT created_position FROM message ORDER BY id", Long.class))
@@ -133,9 +143,9 @@ class MigrationTests extends PostgresTest {
             var service = first.getBean(MessageService.class);
             var edit = new MessageUpdateRequest();
             edit.setContent("after");
-            service.updateMessage(1L, 1L, edit, owner);
-            service.sendMessage(1L, "new", owner);
-            service.sendMessage(3L, "first", owner);
+            service.updateMessage(1L, 1L, edit, owner.getId());
+            service.sendMessage(1L, "new", owner.getId());
+            service.sendMessage(3L, "first", owner.getId());
         }
         try (var restart = start(schema)) {
             var db = restart.getBean(JdbcTemplate.class);

@@ -4,7 +4,6 @@ import com.ssau.chat.dto.Message.WsMessageCreateRequest;
 import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.entity.enums.Role;
 import com.ssau.chat.security.WsSecurityInterceptor;
-import com.ssau.chat.security.service.JwtService;
 import com.ssau.chat.service.ChatUserService;
 import com.ssau.chat.service.MessageService;
 import com.ssau.chat.service.WsMessageService;
@@ -18,24 +17,34 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.userdetails.UserDetailsService;
+import com.ssau.chat.repository.ProfileRepository;
+import org.springframework.web.socket.WebSocketSession;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class WsAccessTests {
     private final UserEntity actor = UserEntity.builder().id(17L).username("member").role(Role.ROLE_USER).build();
-    private final UsernamePasswordAuthenticationToken session =
-            new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
 
     @ParameterizedTest
     @CsvSource({"SUBSCRIBE,/user/17/queue/messages,true", "SUBSCRIBE,/user/18/queue/messages,false",
             "SEND,/app/chat,true", "SEND,/user/17/queue/messages,false", "MESSAGE,/app/chat,false"})
     void checksClientDestination(StompCommand command, String destination, boolean allowed) {
-        var interceptor = new WsSecurityInterceptor(mock(JwtService.class), mock(UserDetailsService.class));
+        var profiles = mock(ProfileRepository.class);
+        when(profiles.active(17L)).thenReturn(true);
+        var interceptor = new WsSecurityInterceptor(token -> PostgresTest.principal(actor), profiles);
+        var socket = mock(WebSocketSession.class);
+        when(socket.getId()).thenReturn("session");
+        interceptor.opened(socket);
+        var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connect.setSessionId("session");
+        connect.setNativeHeader("Authorization", "Bearer test");
+        connect.setLeaveMutable(true);
+        interceptor.preSend(MessageBuilder.createMessage(new byte[0], connect.getMessageHeaders()), null);
         var headers = StompHeaderAccessor.create(command);
-        headers.setUser(session);
+        headers.setUser(connect.getUser());
+        headers.setSessionId("session");
+        headers.setLeaveMutable(true);
         headers.setDestination(destination);
         Message<byte[]> frame = MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders());
         if (allowed) {
@@ -54,7 +63,7 @@ class WsAccessTests {
         request.setChatId(4L);
         request.setSenderId(18L);
         request.setContent("test");
-        service.processWebSocketMessage(request, session);
-        verify(messages).sendMessage(4L, "test", actor);
+        service.processWebSocketMessage(request, 17L);
+        verify(messages).sendMessage(4L, "test", 17L);
     }
 }

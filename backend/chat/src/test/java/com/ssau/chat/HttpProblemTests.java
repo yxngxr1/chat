@@ -18,10 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.*;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@org.springframework.test.context.ActiveProfiles("legacy-auth")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -53,7 +53,7 @@ class HttpProblemTests extends PostgresTest {
     void rejectsMissingInvalidAndOrphanedCredentials() throws Exception {
         var missing = UserEntity.builder().id(100L).username("private-marker").role(Role.ROLE_USER).build();
         mvc.perform(get("/api/users/me")).andExpect(problem(401, "authentication_required"));
-        for (String token : new String[]{"private-marker", jwt.generateAccessToken(missing)}) {
+        for (String token : new String[]{"private-marker", jwt.tokens(missing.getId()).getAccessToken()}) {
             mvc.perform(get("/api/users/me").header(AUTHORIZATION, "Bearer " + token).accept(APPLICATION_JSON))
                     .andExpect(problem(401, "authentication_required"));
         }
@@ -102,10 +102,17 @@ class HttpProblemTests extends PostgresTest {
     @Test
     void handlesFirewallAndCorsWithoutRelaxingChecks() throws Exception {
         mvc.perform(get("/api/users;private-marker/me")).andExpect(problem(400, "invalid_request"));
-        String origin = "https://example.test";
+        mvc.perform(options("/api/users/me").header(ORIGIN, "https://example.test")
+                        .header(ACCESS_CONTROL_REQUEST_METHOD, "GET")).andExpect(problem(403, "access_denied"));
+        String origin = "http://localhost:4200";
+        mvc.perform(get("/ws/info").header(ORIGIN, "https://example.test"))
+                .andExpect(problem(403, "access_denied"));
+        mvc.perform(get("/ws/info").header(ORIGIN, origin))
+                .andExpect(status().isOk()).andExpect(header().string(ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
         mvc.perform(options("/api/users/me").header(ORIGIN, origin).header(ACCESS_CONTROL_REQUEST_METHOD, "PATCH"))
                 .andExpect(problem(403, "access_denied")).andExpect(header().doesNotExist(ACCESS_CONTROL_ALLOW_ORIGIN));
         mvc.perform(options("/api/users/me").header(ORIGIN, origin).header(ACCESS_CONTROL_REQUEST_METHOD, "GET"))
-                .andExpect(status().isOk()).andExpect(header().string(ACCESS_CONTROL_ALLOW_ORIGIN, origin));
+                .andExpect(status().isOk()).andExpect(header().string(ACCESS_CONTROL_ALLOW_ORIGIN, origin))
+                .andExpect(header().doesNotExist(ACCESS_CONTROL_ALLOW_CREDENTIALS));
     }
 }

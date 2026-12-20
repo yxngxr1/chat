@@ -1,43 +1,72 @@
 package com.ssau.chat.service;
 
-import com.ssau.chat.dto.Auth.LoginRequest;
-import com.ssau.chat.dto.Auth.LoginResponse;
+import com.ssau.chat.dto.User.UserCreateRequest;
+import com.ssau.chat.dto.User.UserUpdateRequest;
 import com.ssau.chat.entity.UserEntity;
-import com.ssau.chat.security.service.JwtService;
-import io.jsonwebtoken.JwtException;
+import com.ssau.chat.entity.enums.Role;
+import com.ssau.chat.repository.UserRepository;
+import com.ssau.chat.service.utils.UserServiceHelper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.InsufficientAuthenticationException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import com.ssau.chat.repository.ProfileRepository;
+import org.springframework.context.annotation.Profile;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Profile("legacy-auth")
+@Transactional
 @RequiredArgsConstructor
 public class AuthService {
-    private final JwtService jwtService;
-    private final AuthenticationManager authenticationManager;
+    private final ChatTime time;
+    private final PasswordEncoder passwordEncoder;
+    private final UserServiceHelper userServiceHelper;
+    private final UserRepository userRepository;
 
-    public LoginResponse authenticate(LoginRequest loginRequest) {
-        var authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(loginRequest.getUsername(), loginRequest.getPassword()));
-        return tokens((UserEntity) authentication.getPrincipal());
+    public long createUser(UserCreateRequest userCreateRequest) {
+
+        if (userServiceHelper.userExistByUsername(userCreateRequest.getUsername())) {
+            throw new IllegalArgumentException("Username is already taken");
+        }
+
+        if (userServiceHelper.userExistByEmail(userCreateRequest.getEmail())) {
+            throw new IllegalArgumentException("Email is already taken");
+        }
+
+        UserEntity userEntity = UserEntity.builder()
+                .username(userCreateRequest.getUsername())
+                .email(userCreateRequest.getEmail())
+                .role(Role.ROLE_USER)
+                .password(passwordEncoder.encode(userCreateRequest.getPassword()))
+                .createdAt(time.now())
+                .build();
+
+        return userRepository.save(userEntity).getId();
     }
 
-    public LoginResponse refreshToken(String authorization, UserEntity user) {
-        if (user == null || authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new InsufficientAuthenticationException("Missing token");
-        }
-        try {
-            if (!jwtService.validate(authorization.substring(7))) {
-                throw new InsufficientAuthenticationException("Invalid token");
+    public long updateUser(UserUpdateRequest userUpdateRequest, long actorId) {
+        UserEntity user = userRepository.lockLocal(actorId).orElseThrow(ProfileRepository::inactive);
+
+        if (userUpdateRequest.getUsername() != null &&
+                !userUpdateRequest.getUsername().equals(user.getUsername())) {
+            if (userServiceHelper.userExistByUsername(userUpdateRequest.getUsername())) {
+                throw new IllegalArgumentException("Username is already taken");
             }
-        } catch (JwtException | IllegalArgumentException ex) {
-            throw new InsufficientAuthenticationException("Invalid token");
+            user.setUsername(userUpdateRequest.getUsername());
         }
-        return tokens(user);
-    }
 
-    private LoginResponse tokens(UserEntity user) {
-        return new LoginResponse(jwtService.generateAccessToken(user), jwtService.generateRefreshToken(user));
+        if (userUpdateRequest.getEmail() != null &&
+                !userUpdateRequest.getEmail().equals(user.getEmail())) {
+            if (userServiceHelper.userExistByEmail(userUpdateRequest.getEmail())) {
+                throw new IllegalArgumentException("Email is already taken");
+            }
+            user.setEmail(userUpdateRequest.getEmail());
+        }
+
+        if (userUpdateRequest.getPassword() != null) {
+            user.setPassword(passwordEncoder.encode(userUpdateRequest.getPassword()));
+        }
+
+        return user.getId();
     }
 }

@@ -30,7 +30,6 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.AbstractMessageChannel;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -44,7 +43,6 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -52,6 +50,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // No test transaction. Read the committed state after the request completes.
+@org.springframework.test.context.ActiveProfiles("legacy-auth")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(FixedTime.class)
@@ -221,9 +220,9 @@ class ChatWriteTests extends PostgresTest {
         });
         var request = new MessageUpdateRequest();
         request.setContent(body.path("content").textValue());
-        assertThatThrownBy(() -> service.sendMessage(chat, request.getContent(), owner))
+        assertThatThrownBy(() -> service.sendMessage(chat, request.getContent(), owner.getId()))
                 .isInstanceOf(MessageContent.Invalid.class);
-        assertThatThrownBy(() -> service.updateMessage(chat, id, request, owner))
+        assertThatThrownBy(() -> service.updateMessage(chat, id, request, owner.getId()))
                 .isInstanceOf(MessageContent.Invalid.class);
         assertThat(state()).isEqualTo(before);
         assertThat(messages.findByChatId(chat)).singleElement().satisfies(message -> {
@@ -273,7 +272,7 @@ class ChatWriteTests extends PostgresTest {
     void allWritesRollBackOnOutboxOrCommitFailure(boolean atCommit) throws Exception {
         long chat = groupId();
         String path = "/api/messages/chat/" + chat;
-        long id = service.sendMessage(chat, "initial", owner).getId();
+        long id = service.sendMessage(chat, "initial", owner.getId()).getId();
         String edit = path + "/msg/" + id;
         var before = state();
         var request = json.createObjectNode().put("content", "fail");
@@ -395,8 +394,8 @@ class ChatWriteTests extends PostgresTest {
     @Test
     void progressAndRetentionAreIndependent() throws Exception {
         long chat = groupId();
-        service.sendMessage(chat, "one", owner);
-        service.sendMessage(chat, "two", owner);
+        service.sendMessage(chat, "one", owner.getId());
+        service.sendMessage(chat, "two", owner.getId());
         String pending = "SELECT event_id FROM message_outbox WHERE published_at IS NULL ORDER BY position";
         var firstAttempt = db.queryForList(pending, UUID.class);
         assertThat(firstAttempt).hasSize(2);
@@ -421,7 +420,7 @@ class ChatWriteTests extends PostgresTest {
     void accessDenialsDoNotConsumePositionsOrVersions() throws Exception {
         long chat = groupId();
         long other = groupId();
-        long id = service.sendMessage(chat, "member's", member).getId();
+        long id = service.sendMessage(chat, "member's", member.getId()).getId();
         String path = "/api/messages/chat/" + chat + "/msg/" + id;
         var before = state();
         for (var write : List.of(put(path), delete(path))) {
@@ -448,11 +447,11 @@ class ChatWriteTests extends PostgresTest {
     @Test
     void chatDeletionIsAtomicAndKeepsOnlyTombstonesAndPendingOutbox() throws Exception {
         long chat = groupId();
-        long first = service.sendMessage(chat, "private", owner).getId();
-        long second = service.sendMessage(chat, "other", member).getId();
+        long first = service.sendMessage(chat, "private", owner.getId()).getId();
+        long second = service.sendMessage(chat, "other", member.getId()).getId();
         var edit = new MessageUpdateRequest();
         edit.setContent("edited");
-        service.updateMessage(chat, first, edit, owner);
+        service.updateMessage(chat, first, edit, owner.getId());
         String path = "/api/chats/" + chat;
         var before = state();
         mvc.perform(delete(path).with(user(member))).andExpect(status().isForbidden());
@@ -492,7 +491,7 @@ class ChatWriteTests extends PostgresTest {
         headers.setDestination("/app/chat");
         headers.setSessionId("test");
         headers.setSessionAttributes(new HashMap<>());
-        headers.setUser(new UsernamePasswordAuthenticationToken(owner, null, owner.getAuthorities()));
+        headers.setUser(principal(owner).authentication());
         var payload = body.deepCopy().put("chatId", chat);
         if (!payload.has("senderId")) payload.put("senderId", owner.getId());
         var outbound = new ArrayList<Message<?>>();

@@ -17,10 +17,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@org.springframework.test.context.ActiveProfiles("legacy-auth")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -51,7 +51,7 @@ class ChatAccessTests extends PostgresTest {
         members.save(new ChatUserEntity(other, creator, FIXTURE_TIME));
         members.save(new ChatUserEntity(other, former, FIXTURE_TIME));
         entityManager.flush();
-        long id = messageService.sendMessage(group.getId(), "original", member).getId();
+        long id = messageService.sendMessage(group.getId(), "original", member.getId()).getId();
         original = messages.findById(id).orElseThrow();
         reload();
     }

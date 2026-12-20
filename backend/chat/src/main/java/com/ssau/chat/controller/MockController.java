@@ -1,6 +1,6 @@
 package com.ssau.chat.controller;
 
-import com.ssau.chat.entity.UserEntity;
+import com.ssau.chat.security.ChatPrincipal;
 import com.ssau.chat.service.test.TestDataGeneratorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
-@Profile("dev")
+@Profile("dev & legacy-auth")
 @RestController
 @RequiredArgsConstructor
 @Validated
@@ -31,9 +31,9 @@ public class MockController {
     public void createMockMessages(
             @PathVariable Long chatId,
             @RequestParam(defaultValue = "10") int messageCount,  // Параметр для задания количества сообщений
-            @AuthenticationPrincipal UserEntity userDetails) {
+            @AuthenticationPrincipal ChatPrincipal actor) {
         log.info("Create mock messages for user with ID: {} in chat with ID: {} and message count: {}",
-                userDetails.getId(), chatId, messageCount);
-        testDataGeneratorService.generateMessagesForChat(chatId, userDetails.getId(), messageCount);
+                actor.id(), chatId, messageCount);
+        testDataGeneratorService.generateMessagesForChat(chatId, actor.id(), messageCount);
     }
 }

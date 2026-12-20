@@ -1,7 +1,6 @@
 package com.ssau.chat.service.utils;
 
 import com.ssau.chat.entity.ChatEntity;
-import com.ssau.chat.entity.UserEntity;
 import com.ssau.chat.repository.ChatRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -21,10 +20,6 @@ public class ChatServiceHelper {
         return chatRepository
                 .findById(chatId)
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found with id: " + chatId));
-    }
-
-    public boolean userIsChatCreator(UserEntity user, ChatEntity chat){
-        return Objects.equals(chat.getCreator().getId(), user.getId());
     }
 
     public boolean userIsChatCreator(Long userId, Long creatorId) {

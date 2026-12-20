@@ -27,16 +27,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import com.ssau.chat.dto.Chat.ChatUpdateRequest;
+import com.ssau.chat.dto.ChatUser.ChatUserCreateRequest;
+import com.ssau.chat.repository.DeletionRepository;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
+@org.springframework.test.context.ActiveProfiles("legacy-auth")
 @SpringBootTest
 @Import(FixedTime.class)
 class MessageConcurrencyTests extends PostgresTest {
     @Autowired JdbcTemplate db;
+    @Autowired DeletionRepository deletions;
     @Autowired TransactionTemplate tx;
     @Autowired MessageService messages;
     @Autowired ChatService chatService;
@@ -111,19 +117,77 @@ class MessageConcurrencyTests extends PostgresTest {
         }
     }
 
+    @Test
+    void deletionWaitsForSendAndNeverLeavesMembership() throws Exception {
+        long id = member.getId();
+        race(() -> messages.sendMessage(chat, "accepted", id), () -> deletions.begin(id, false, id),
+                () -> assertThat(cursor()).isZero(), false);
+        assertThat(changesAfter(0)).hasSize(1);
+        assertThat(deletions.completed(id)).isTrue();
+        assertThat(db.queryForObject("SELECT count(*) FROM chat_user WHERE user_id=?", Integer.class, id)).isZero();
+        assertThatThrownBy(() -> messages.sendMessage(chat, "after", id)).isInstanceOf(AccessDeniedException.class);
+        assertThat(cursor()).isOne();
+    }
+
+    @Test
+    void deletionFirstBlocksSendAfterTheChatLock() {
+        long id = member.getId();
+        assertThatThrownBy(() -> race(() -> deletions.begin(id, false, id),
+                () -> messages.sendMessage(chat, "late", id), () -> assertThat(cursor()).isZero(), false))
+                .hasRootCauseInstanceOf(InsufficientAuthenticationException.class);
+        assertThat(changesAfter(0)).isEmpty();
+    }
+
+    @Test
+    void cannotInviteAnAccountDeletedWhileWaiting() {
+        long target = account("third").getId();
+        var request = new ChatUserCreateRequest(List.of(target));
+        assertThatThrownBy(() -> race(() -> deletions.begin(target, false, target),
+                () -> chatService.addUsersToChat(chat, request, owner.getId()), () -> {}, false))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThat(db.queryForObject("SELECT count(*) FROM chat_user WHERE user_id=?", Integer.class, target)).isZero();
+    }
+
+    @Test
+    void openRenameStillChecksActivityAfterWaiting() throws Exception {
+        long outsider = account("outsider").getId();
+        var rename = new ChatUpdateRequest();
+        rename.setName("new");
+        assertThatThrownBy(() -> race(() -> deletions.begin(outsider, false, outsider),
+                () -> chatService.updateChat(chat, rename, outsider), () -> {}, false))
+                .hasRootCauseInstanceOf(InsufficientAuthenticationException.class);
+        assertThat(chats.findById(chat).orElseThrow().getName()).isEqualTo("group");
+        long second = account("second").getId();
+        race(() -> chatService.updateChat(chat, rename, second),
+                () -> deletions.begin(second, false, second), () -> {}, false);
+        assertThat(chats.findById(chat).orElseThrow().getName()).isEqualTo("new");
+    }
+
+    @Test
+    void opposingAdminsUseOneOrderAndRecheckTheCaller() {
+        long a = owner.getId(), b = member.getId();
+        db.update("UPDATE app_user SET role='ROLE_ADMIN'");
+        assertThatThrownBy(() -> race(() -> deletions.begin(a, true, b),
+                () -> deletions.begin(b, true, a), () -> {}, false))
+                .hasRootCauseInstanceOf(InsufficientAuthenticationException.class);
+        assertThat(deletions.completed(a)).isFalse();
+        assertThat(deletions.completed(b)).isTrue();
+        assertThat(db.queryForList("SELECT user_id FROM chat_user", Long.class)).containsExactly(a);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void sameChatWaitsButAnotherChatAndReaderCanProceed(boolean rollback) throws Exception {
         long other = group();
-        messages.sendMessage(chat, "initial", owner);
-        race(() -> messages.sendMessage(chat, "A", owner),
-                () -> messages.sendMessage(chat, "B", member, FIXTURE_TIME),
+        messages.sendMessage(chat, "initial", owner.getId());
+        race(() -> messages.sendMessage(chat, "A", owner.getId()),
+                () -> messages.sendMessage(chat, "B", member.getId(), FIXTURE_TIME),
                 () -> {
                     assertThat(cursor()).isOne();
                     assertThat(changesAfter(1)).isEmpty();
                     tx.executeWithoutResult(status -> {
                         db.execute("SET LOCAL lock_timeout='2s'");
-                        messages.sendMessage(other, "C", owner);
+                        messages.sendMessage(other, "C", owner.getId());
                     });
                     assertThat(db.queryForObject("SELECT position FROM message_change WHERE chat_id=?",
                             Long.class, other)).isOne();
@@ -144,12 +208,12 @@ class MessageConcurrencyTests extends PostgresTest {
     private void edit(long id, String content) {
         var request = new MessageUpdateRequest();
         request.setContent(content);
-        messages.updateMessage(chat, id, request, owner);
+        messages.updateMessage(chat, id, request, owner.getId());
     }
 
     @Test
     void editsReadTheVersionAfterWaiting() throws Exception {
-        long id = messages.sendMessage(chat, "initial", owner).getId();
+        long id = messages.sendMessage(chat, "initial", owner.getId()).getId();
         race(() -> edit(id, "A"), () -> edit(id, "B"), () -> assertThat(cursor()).isOne(), false);
         assertThat(changesAfter(1)).containsExactly("2/2/message.updated/A", "3/3/message.updated/B");
         assertThat(db.queryForObject("SELECT created_position FROM message WHERE id=?", Long.class, id)).isOne();
@@ -157,8 +221,8 @@ class MessageConcurrencyTests extends PostgresTest {
 
     @Test
     void lateEditCannotResurrectDeletedMessage() {
-        long id = messages.sendMessage(chat, "initial", owner).getId();
-        assertThatThrownBy(() -> race(() -> messages.deleteMessage(chat, id, owner),
+        long id = messages.sendMessage(chat, "initial", owner.getId()).getId();
+        assertThatThrownBy(() -> race(() -> messages.deleteMessage(chat, id, owner.getId()),
                 () -> edit(id, "late"), () -> assertThat(cursor()).isOne(), false))
                 .hasRootCauseInstanceOf(EntityNotFoundException.class);
         assertThat(changesAfter(1)).containsExactly("2/2/message.deleted/");
@@ -169,8 +233,8 @@ class MessageConcurrencyTests extends PostgresTest {
     @Test
     void membershipIsRecheckedAfterWaitingForRemoval() {
         var removal = new ChatUserDeleteRequest(List.of(member.getId()));
-        assertThatThrownBy(() -> race(() -> chatService.leaveUserFromChat(chat, removal, owner),
-                () -> messages.sendMessage(chat, "late", member), () -> assertThat(cursor()).isZero(), false))
+        assertThatThrownBy(() -> race(() -> chatService.leaveUserFromChat(chat, removal, owner.getId()),
+                () -> messages.sendMessage(chat, "late", member.getId()), () -> assertThat(cursor()).isZero(), false))
                 .hasRootCauseInstanceOf(AccessDeniedException.class);
         assertThat(cursor()).isZero();
         assertThat(changesAfter(0)).isEmpty();

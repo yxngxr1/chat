@@ -1,101 +1,119 @@
-import { Injectable } from "@angular/core";
-import { Observable, BehaviorSubject, catchError, EMPTY, switchMap } from 'rxjs';
+import { Injectable, OnDestroy } from '@angular/core';
+import { BehaviorSubject, catchError, distinctUntilChanged, EMPTY, fromEvent, map, Subscription, switchMap } from 'rxjs';
 import { Router } from '@angular/router';
-import { StorageService } from "./storage.service";
-import { ApiService } from "./api.service";
-import { LoginResponse, UserDTO } from "../api";
+import { StorageService } from './storage.service';
+import { ApiService } from './api.service';
+import { LoginResponse, UserDTO } from '../api';
 
-@Injectable({
-  providedIn: 'root'
-})
-export class AuthService {
-  private isAuthenticatedSubject: BehaviorSubject<boolean>;
-  isAuthenticated$: Observable<boolean>;
+@Injectable({ providedIn: 'root' })
+export class AuthService implements OnDestroy {
+  private readonly tokens: BehaviorSubject<string | null>;
+  private readonly profile = new BehaviorSubject<UserDTO | null>(null);
+  private readonly subscriptions = new Subscription();
+  private expiry?: ReturnType<typeof setTimeout>;
+  readonly currentUser$ = this.profile.asObservable();
+  readonly accessToken$;
+  readonly isAuthenticated$;
 
-  private currentUserSubject = new BehaviorSubject<UserDTO | null>(null);
-  currentUser$ = this.currentUserSubject.asObservable();
-  
-  constructor(
-    private router: Router,
-    private storage: StorageService,
-    private api: ApiService
-  ) {
-    this.isAuthenticatedSubject = new BehaviorSubject<boolean>(this.hasToken());
-    this.isAuthenticated$ = this.isAuthenticatedSubject.asObservable();
+  constructor(private router: Router, private storage: StorageService, api: ApiService) {
+    this.tokens = new BehaviorSubject(this.getAccessToken());
+    this.accessToken$ = this.tokens.asObservable();
+    this.isAuthenticated$ = this.tokens.pipe(map(Boolean), distinctUntilChanged());
+    this.subscriptions.add(this.tokens.pipe(
+      switchMap(token => {
+        this.scheduleExpiry(token);
+        return token ? api.apiService.getMe().pipe(catchError(() => EMPTY)) : EMPTY;
+      })
+    ).subscribe(user => {
+      if (this.tokens.value === this.getAccessToken()) this.profile.next(user);
+    }));
+    this.subscriptions.add(fromEvent<StorageEvent>(window, 'storage').subscribe(event => {
+      if (event.key !== 'accessToken' && event.key !== null) return;
+      const previous = this.tokens.value;
+      const current = this.getAccessToken();
+      if (previous === current) return;
+      const changed = this.userId(previous) !== this.userId(current);
+      if (changed) this.profile.next(null);
+      this.tokens.next(current);
+      if (!current) void this.router.navigate(['/login']);
+      else if (changed) window.location.replace('/');
+    }));
+  }
 
-    this.isAuthenticated$.pipe(
-      switchMap(active => active
-        ? this.api.apiService.getMe().pipe(catchError(() => EMPTY))
-        : EMPTY)
-    ).subscribe(user => this.currentUserSubject.next(user));
+  ngOnDestroy(): void {
+    clearTimeout(this.expiry);
+    this.subscriptions.unsubscribe();
   }
 
   login(jwt: LoginResponse): void {
-    this.currentUserSubject.next(null);
-    this.setTokens(jwt.accessToken, jwt.refreshToken);
-    this.isAuthenticatedSubject.next(true);
-    this.router.navigate(['/']);
+    this.profile.next(null);
+    this.replaceTokens(jwt);
+    void this.router.navigate(['/']);
+  }
+
+  acceptProfileUpdate(original: string, jwt: LoginResponse, user: UserDTO): void {
+    if (!this.matches(original, user.id) || this.userId(jwt.accessToken) !== user.id) return;
+    this.profile.next(user);
+    this.replaceTokens(jwt);
+  }
+
+  matches(original: string | null, id: number | undefined): original is string {
+    return !!original && original === this.tokens.value && original === this.getAccessToken()
+      && this.userId(original) === id && this.valid(original);
   }
 
   logout(): void {
-    this.clearTokens();
-    this.isAuthenticatedSubject.next(false);
-    this.currentUserSubject.next(null);
-    this.router.navigate(['/login']);
+    this.storage.removeItem('refreshToken');
+    this.storage.removeItem('accessToken');
+    this.tokens.next(null);
+    this.profile.next(null);
+    void this.router.navigate(['/login']);
   }
 
   getAccessToken(): string | null {
     return this.storage.getItem('accessToken');
   }
 
-  getRefreshToken(): string | null {
-    return this.storage.getItem('refreshToken');
-  }
-
-  private setTokens(accessToken: string, refreshToken: string): void {
-    this.storage.setItem('accessToken', accessToken);
-    this.storage.setItem('refreshToken', refreshToken);
-  }
-  
-  private clearTokens(): void {
-    this.storage.removeItem('accessToken');
-    this.storage.removeItem('refreshToken');
-  }
-
-  private hasToken(): boolean {
-    return !!this.getAccessToken();
-  }
-
-  isLoggedIn(): boolean {
-    return this.hasToken();
+  private replaceTokens(jwt: LoginResponse): void {
+    this.storage.setItem('refreshToken', jwt.refreshToken);
+    this.storage.setItem('accessToken', jwt.accessToken);
+    this.tokens.next(jwt.accessToken);
   }
 
   getUserId(): number {
-    const token = this.getAccessToken();
-    if (!token) {
-      this.logout();
-      throw new Error('Missing token');
-    }
-
-    const decoded = this.decodeToken(token);
-    if (!decoded?.id) {
+    const id = this.userId(this.getAccessToken());
+    if (!id) {
       this.logout();
       throw new Error('Missing user ID');
     }
-
-    return decoded.id;
+    return id;
   }
 
-  setUser(user: UserDTO): void {
-    this.currentUserSubject.next(user);
+  private userId(token: string | null): number | undefined {
+    return this.decode(token)?.id;
   }
 
-  private decodeToken(token: string): any {
+  private valid(token: string): boolean {
+    const exp = this.decode(token)?.exp;
+    return !!exp && exp * 1000 > Date.now();
+  }
+
+  private scheduleExpiry(token: string | null): void {
+    clearTimeout(this.expiry);
+    const exp = this.decode(token)?.exp;
+    if (!token || !exp) return;
+    this.expiry = setTimeout(() => {
+      if (this.getAccessToken() !== token) return;
+      if (this.valid(token)) this.scheduleExpiry(token);
+      else this.logout();
+    }, Math.min(2147483647, Math.max(0, exp * 1000 - Date.now())));
+  }
+
+  private decode(token: string | null): { id: number, exp: number } | null {
+    if (!token) return null;
     try {
-      const payload = token.split('.')[1]; // Берем payload (вторая часть токена)
-      const decodedPayload = atob(payload); // Декодируем из base64
-      return JSON.parse(decodedPayload); // Преобразуем в объект
-    } catch (e) {
+      return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    } catch {
       return null;
     }
   }
