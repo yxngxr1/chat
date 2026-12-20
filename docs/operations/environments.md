@@ -2,7 +2,16 @@
 
 ## Сейчас
 
-Корневой Compose запускает Chat, Angular и PostgreSQL на одном Docker-хосте. В принятом стенде OPS-01 те же компоненты разворачиваются в одноузловом k3d с Helm, Traefik и локальным томом PostgreSQL. Публичный вход привязан к loopback-порту 8081. Удалённые окружения описаны ниже как целевое размещение. [Compose](../../docker-compose.yaml) · [Локальный запуск](local.md) · [OPS-01](../backlog/operations/OPS-01.md)
+Корневой Compose запускает Chat, Angular и PostgreSQL на одном Docker-хосте. В одноузловом k3d к ним добавляется [Gateway](../../deploy/chart/templates/gateway.yaml). Traefik принимает HTTP на loopback-порту 8081 и завершает TLS через [проброс 8443](local.md#gateway-в-k3d). Удалённые окружения описаны ниже как целевое размещение. [Compose](../../docker-compose.yaml) · [OPS-01](../backlog/operations/OPS-01.md) · [GW-01](../backlog/gateway/GW-01.md)
+
+| Путь приложения | Маршрут в k3d |
+|---|---|
+| `/` и статика | Ingress → Web UI |
+| `/api`, `/v3/api-docs` и дочерние пути | Ingress → Gateway → Chat по HTTP. Попытка WebSocket upgrade получает 404. |
+| `/ws/events` | В test только WSS → Gateway → echo по WS. В local маршрут отключён с ответом 404. Дочерние пути остаются за Gateway и возвращают 404. |
+| Остальные пути `/ws` | Ingress → Chat для текущего SockJS/STOMP |
+
+В local по одной реплике Chat и Gateway, в [test](../../deploy/values-test.yaml) по две. Время подключения к сервису ограничено 3 с, ожидание HTTP-ответа — 30 с. Долгое соединение WS остаётся на выбранной реплике. Gateway доверяет протоколу, который Traefik выставляет на входе в локальный кластер. Для удалённой среды нужно ограничить доступ к Service доверенными прокси и задать внешний Origin. Пробы Gateway обращаются к Actuator на поде. Публичного маршрута к ним нет. Права и проверка JWT остаются у прикладных сервисов.
 
 Для [локальной проверки Keycloak](local.md#keycloak-в-k3d) поверх local или test подключается `values-auth.yaml`. Один Keycloak 26.8.2 использует собственный PostgreSQL 17.9 с PVC `data-chat-keycloak-db-0` и ролью без прав суперпользователя. Пароли БД, bootstrap-администратора и ключ TLS хранятся вне Helm в трёх Secret. Вход `https://auth.localhost:8443` проходит через локальный проброс и TLS Ingress Traefik. Внутренний Service Keycloak публикует только 8080, проверки готовности на 9000 включают пул соединений. Локальный режим рассчитан на доверенный одноузловой k3d. Для удалённых сред нужны собственные домены, сертификаты и ограничения доступа к администрированию и внутренним портам.
 

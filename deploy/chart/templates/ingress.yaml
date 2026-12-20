@@ -1,25 +1,43 @@
+{{- define "vtelegramme.appPaths" -}}
+{{- $release := .Release.Name -}}
+{{- $paths := dict "/api" "gateway" "/v3/api-docs" "gateway" "/ws/events" "gateway" "/ws" "api" "/" "web" -}}
+{{- range $path, $service := $paths }}
+- path: {{ $path | quote }}
+  pathType: Prefix
+  backend:
+    service:
+      name: {{ $release }}-{{ $service }}
+      port:
+        number: {{ if eq $service "web" }}80{{ else }}8080{{ end }}
+{{- end }}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ .Release.Name }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
 spec:
   ingressClassName: traefik
   rules:
     - http:
         paths:
-          {{- range list "/api" "/v3/api-docs" "/ws" }}
-          - path: {{ . | quote }}
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ $.Release.Name }}-api
-                port:
-                  number: 8080
-          {{- end }}
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ .Release.Name }}-web
-                port:
-                  number: 80
+          {{- include "vtelegramme.appPaths" . | trim | nindent 10 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-tls
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [chat.localhost]
+      secretName: {{ .Values.gateway.tlsSecret }}
+  rules:
+    - host: chat.localhost
+      http:
+        paths:
+          {{- include "vtelegramme.appPaths" . | trim | nindent 10 }}

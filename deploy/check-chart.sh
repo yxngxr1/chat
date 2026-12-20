@@ -12,7 +12,10 @@ oidc=$(helm template chat deploy/chart -f deploy/values-oidc.yaml)
 grep -Fq 'key: CHAT_KEYCLOAK_CLIENT_SECRET' <<< "$oidc"
 grep -Fq 'CHAT_KEYCLOAK_SERVER: "http://chat-keycloak:8080"' <<< "$oidc"
 if grep -Eq 'JWT_SECRET_KEY|legacy-auth|CHAT_DEMO_' <<< "$oidc"; then exit 1; fi
+ruby deploy/check-gateway.rb chat default 1 <<< "$oidc"
+helm template chat deploy/chart --set chat.legacyAuth=true | ruby deploy/check-gateway.rb chat default 0
 for values in deploy/values-local.yaml deploy/values-test.yaml; do
+  profile=${values#deploy/values-}
   for enabled in 0 1; do
     args=(-f "$values")
     if [[ $enabled == 1 ]]; then
@@ -21,7 +24,10 @@ for values in deploy/values-local.yaml deploy/values-test.yaml; do
     helm lint deploy/chart "${args[@]}"
     rendered=$(helm template chat deploy/chart "${args[@]}")
     grep -Fq 'SPRING_PROFILES_ACTIVE: "dev,legacy-auth"' <<< "$rendered"
+    grep -Fq 'CHAT_CLIENT_ORIGINS: "http://localhost:8081,https://chat.localhost:8443"' <<< "$rendered"
     grep -Fq 'type: Recreate' <<< "$rendered"
+    ruby deploy/check-gateway.rb chat "${profile%.yaml}" "$enabled" <<< "$rendered"
+    helm template other deploy/chart "${args[@]}" | ruby deploy/check-gateway.rb other "${profile%.yaml}" "$enabled"
     if [[ $enabled == 1 ]]; then
       grep -Fq 'name: chat-keycloak-db' <<< "$rendered"
       grep -Fq 'host: auth.localhost' <<< "$rendered"

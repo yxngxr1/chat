@@ -23,13 +23,12 @@ def select(base, merge):
         'web': shared or changed('frontend/web/'),
         'helm': shared or changed('deploy/'),
     }
-    for module, entry in [('delivery', 'go.mod'), ('gateway', 'gradlew')]:
-        root = Path(module)
-        relevant = shared or changed(module + '/')
-        present = (root / entry).is_file()
-        if relevant and root.exists() and not present:
-            raise ValueError(f'Missing {module}/{entry}')
-        selected[module] = relevant and present
+    for job, entry in [('delivery', Path('delivery/go.mod')), ('gateway', Path('backend/gateway/gradlew'))]:
+        relevant = shared or changed(str(entry.parent) + '/')
+        present = entry.is_file()
+        if relevant and entry.parent.exists() and not present:
+            raise ValueError(f'Missing {entry}')
+        selected[job] = relevant and present
     return selected
 
 

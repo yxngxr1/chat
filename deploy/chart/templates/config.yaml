@@ -3,6 +3,7 @@ kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-config
 data:
+  CHAT_CLIENT_ORIGINS: "http://localhost:8081,https://chat.localhost:8443"
   DB_SERVER: {{ printf "%s-postgres" .Release.Name | quote }}
   POSTGRES_DB: {{ .Values.postgres.database | quote }}
   POSTGRES_USER: {{ .Values.postgres.user | quote }}

@@ -1,4 +1,8 @@
 localDemo: true
+gateway:
+  replicas: 2
+echo:
+  enabled: true
 chat:
   legacyAuth: true
   replicas: 2
