@@ -181,8 +181,13 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   }
 
   step('background recipient tab');
-  const background = await b.context().newPage();
-  await background.bringToFront();
+  // Playwright's Firefox forces every page active (docShell.forceActiveState/overrideHasFocus).
+  // Emulate the browser lifecycle; HTTP, layout, IntersectionObserver and WSS remain real.
+  await b.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'});
+    Object.defineProperty(document, 'hasFocus', {configurable: true, value: () => false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   assert.equal(await b.evaluate(() => document.visibilityState), 'hidden');
   let readCommands = 0;
   b.on('request', r => { if (r.url() === url + '/read' && r.method() === 'PUT') readCommands++; });
@@ -214,13 +219,17 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   step('viewing the incoming message persists read and notifies the sender');
   const [read, receipt] = await Promise.all([
     b.waitForResponse(r => r.url() === url + '/read' && r.request().method() === 'PUT' && r.status() === 204),
-    api(a, path + '/receipts'), b.bringToFront()
+    api(a, path + '/receipts'), b.evaluate(() => {
+      delete document.visibilityState;
+      delete document.hasFocus;
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    })
   ]);
   assert.deepEqual(read.request().postDataJSON(), {messageId: sent.id});
   assert.ok((await receipt.json()).participants.some(p => p.userId === other.user.id && p.readPosition >= sent.createdPosition));
   await a.getByText('Прочитано', {exact: true}).waitFor();
   assert.equal(readCommands, 1);
-  await background.close();
   step('sender reload restores the read label from receipts');
   const [reconnected, restored] = await Promise.all([
     subscription(a), api(a, path + '/receipts'), a.reload({waitUntil: 'commit'})
@@ -228,7 +237,7 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   active = reconnected;
   assert.ok((await restored.json()).participants.some(p => p.userId === other.user.id && p.readPosition >= sent.createdPosition));
   await a.getByText('Прочитано', {exact: true}).waitFor();
-  console.log('PASS READ-02 background tab: no PUT, viewing: read 204 and sender label, reload: persisted receipt');
+  console.log('PASS READ-02 simulated background: no PUT, viewing: read 204 and sender label, reload: persisted receipt');
 
   step('miss a publication with recipient WSS disconnected');
   hold = Promise.withResolvers();
