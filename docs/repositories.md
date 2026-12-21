@@ -29,7 +29,7 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 
 ## Контракт HTTP
 
-**Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. В снимок и Angular-клиент попадают 25 операций профиля `legacy-auth`. В режиме Keycloak остаётся 21 операция. Вход и refresh на `/api/auth/*`, регистрация и PUT `/api/users` доступны только для прежнего клиента. Два метода генерации требуют `dev,legacy-auth`. Команда `make contracts-update` из корня обновляет оба артефакта. [Экспорт из Spring](../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) · [Генерация и проверка](operations/delivery.md#проверка-контрактов)
+**Сейчас.** Springdoc формирует `/v3/api-docs` из контроллеров и DTO. В снимок и Angular-клиент попадают 27 операций профиля `legacy-auth`. В режиме Keycloak остаётся 23 операции. Вход и refresh на `/api/auth/*`, регистрация и PUT `/api/users` доступны только для прежнего клиента. Два метода генерации требуют `dev,legacy-auth`. Команда `make contracts-update` из корня обновляет оба артефакта. [Экспорт из Spring](../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) · [Генерация и проверка](operations/delivery.md#проверка-контрактов)
 
 Ошибки Chat на 400, 401, 403, 404 и 500 используют [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) и `application/problem+json`. Поле `type` имеет вид `/problems/<code>`, `status` совпадает с HTTP, `title` содержит безопасный заголовок. Клиент проверяет тип и статус, затем выбирает действие по `code`. [Каталог Chat](../backend/chat/src/main/java/com/ssau/chat/exceptions/HttpProblem.java) · [Схемы Springdoc](../backend/chat/src/main/java/com/ssau/chat/exceptions/ProblemOpenApi.java) · [Разбор в Angular](../frontend/web/src/app/services/http-errors.ts)
 
@@ -41,7 +41,7 @@ BUILD-02 объединил истории Chat, [chat-web](https://github.com/y
 | 404 | `not_found` | Нет ресурса или маршрута |
 | 500 | `internal_error` | Ошибка сервера без технических подробностей |
 
-Успешные удаления чата, сообщения, пользователя и собственного аккаунта возвращают 200 без тела. Проектные подтверждения доставки и прочтения возвращают 204 без тела. В проекте 409 `client_message_id_conflict` относится к отправке, 410 `resync_required` — к догрузке. Эти операции проверяются на примерах.
+Успешные удаления чата, сообщения, пользователя и собственного аккаунта возвращают 200 без тела. Отметка прочтения возвращает 204 без тела. Проектное подтверждение доставки также предусматривает 204. В проекте 409 `client_message_id_conflict` относится к отправке, 410 `resync_required` — к догрузке. Эти операции проверяются на примерах.
 
 Angular использует клиент из `frontend/web/src/app/api/`. Для повторной генерации нужен общий снимок. [Команда](../frontend/web/README.md) · [Версия генератора](../frontend/web/openapitools.json) · [Подключение клиента](../frontend/web/src/app/services/api.service.ts)
 

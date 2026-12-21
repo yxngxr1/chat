@@ -119,42 +119,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/UnknownMessage' }
         '500': { $ref: '#/components/responses/InternalError' }
-  /api/messages/chat/{chatId}/read:
-    parameters:
-      - $ref: '#/components/parameters/ChatId'
-    put:
-      operationId: markRead
-      description: |
-        По ID видимого сообщения сервер находит позицию его создания в этом чате.
-        Сохраняется максимум прежней и найденной позиций для пользователя на всех устройствах.
-        Позиция правки не участвует в сравнении. Повтор не публикует событие.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ReadAck' }
-      responses:
-        '204': { description: Просмотр учтён }
-        '400': { $ref: '#/components/responses/Invalid' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/UnknownMessage' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/messages/chat/{chatId}/receipts:
-    parameters:
-      - $ref: '#/components/parameters/ChatId'
-    get:
-      operationId: receipts
-      description: Начальное состояние и повторная синхронизация после уведомлений о доставке и прочтении.
-      responses:
-        '200':
-          description: Позиция и счётчик вызывающего пользователя, доступные ему подтверждения участников
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Receipts' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '500': { $ref: '#/components/responses/InternalError' }
 
 components:
   securitySchemes:
@@ -297,13 +261,8 @@ components:
       properties:
         deviceId: { type: string, format: uuid }
         messageId: { $ref: '#/components/schemas/Id' }
-    ReadAck:
-      type: object
-      additionalProperties: false
-      required: [messageId]
-      properties:
-        messageId: { $ref: '#/components/schemas/Id' }
-    Receipts:
+    FutureDeliveryReceipts:
+      description: Будущее расширение действующего Receipts подтверждениями доставки устройств.
       type: object
       required: [readPosition, unreadCount, participants]
       properties:

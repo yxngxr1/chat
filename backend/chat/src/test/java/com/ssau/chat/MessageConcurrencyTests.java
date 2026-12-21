@@ -45,6 +45,7 @@ class MessageConcurrencyTests extends PostgresTest {
     @Autowired DeletionRepository deletions;
     @Autowired TransactionTemplate tx;
     @Autowired MessageService messages;
+    @Autowired com.ssau.chat.service.ReadService reads;
     @Autowired ChatService chatService;
     @Autowired UserRepository users;
     @Autowired ChatRepository chats;
@@ -228,6 +229,30 @@ class MessageConcurrencyTests extends PostgresTest {
         assertThat(changesAfter(1)).containsExactly("2/2/message.deleted/");
         assertThat(db.queryForList("SELECT * FROM message")).isEmpty();
         assertThat(cursor()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void concurrentReadsKeepTheMaximumAndEmitOnlyAdvances(boolean newerFirst) throws Exception {
+        var older = messages.sendMessage(chat, "older", owner.getId());
+        var newer = messages.sendMessage(chat, "newer", owner.getId());
+        long a = newerFirst ? newer.getId() : older.getId();
+        long b = newerFirst ? older.getId() : newer.getId();
+        race(() -> reads.markRead(chat, a, member.getId()), () -> reads.markRead(chat, b, member.getId()),
+                () -> assertThat(db.queryForObject("SELECT count(*) FROM message_outbox WHERE type='read'", Integer.class)).isZero(), false);
+        assertThat(reads.receipts(chat, member.getId()).readPosition()).isEqualTo(newer.getCreatedPosition());
+        assertThat(db.queryForObject("SELECT count(*) FROM message_outbox WHERE type='read'", Integer.class))
+                .isEqualTo(newerFirst ? 1 : 2);
+    }
+
+    @Test
+    void readRechecksMembershipAfterRemoval() {
+        var message = messages.sendMessage(chat, "stored", owner.getId());
+        var removal = new ChatUserDeleteRequest(List.of(member.getId()));
+        assertThatThrownBy(() -> race(() -> chatService.leaveUserFromChat(chat, removal, owner.getId()),
+                () -> reads.markRead(chat, message.getId(), member.getId()), () -> {}, false))
+                .hasRootCauseInstanceOf(AccessDeniedException.class);
+        assertThat(db.queryForList("SELECT * FROM message_outbox WHERE type='read'")).isEmpty();
     }
 
     @Test

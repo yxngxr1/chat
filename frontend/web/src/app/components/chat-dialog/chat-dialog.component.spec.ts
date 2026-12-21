@@ -21,7 +21,7 @@ describe('ChatDialogComponent history', () => {
   const events = new Subject<DeliveryEvent>();
   const active = new Subject<boolean>();
   const message = (id: number, sentAt: string, chatId = 7): MessageDTO =>
-    ({id, chatId, sentAt, updateAt: null, senderId: 1, content: 'hello'});
+    ({id, createdPosition: id, chatId, sentAt, updateAt: null, senderId: 1, content: 'hello'});
   const request = (path: string) => mock.expectOne(req => req.url.endsWith('/api/' + path));
   const history = (id = 7) => request('messages/chat/' + id);
   const metadata = (id: number) => {

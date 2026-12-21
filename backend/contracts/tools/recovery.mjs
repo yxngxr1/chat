@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Replay the linked HTTP and WSS examples. This checks the contract, not the live UI.
-export function checkRecovery(calls, frames, lateEdit) {
+export function checkRecovery(calls, frames, lateEdit, liveCalls) {
   const [send, retry] = calls.sendMessage;
   const receipt = send.responses[200];
   const [snapshot, first, late, resynced] = calls.history;
@@ -42,11 +42,12 @@ export function checkRecovery(calls, frames, lateEdit) {
           }
         }
         if (event.type === 'message.updated') {
-          const { createdPosition, version, ...edited } = message;
+          const { version, ...edited } = message;
+          const { createdPosition } = message;
           assert.deepEqual(edited, lateEdit, 'The delayed PUT must acknowledge this edit');
           assert.equal(createdPosition, current.get(message.id).message.createdPosition);
           assert.ok(version > current.get(message.id).version);
-          assert.equal(calls.markRead[0].body.messageId, message.id);
+          assert.equal(liveCalls.markRead[0].body.messageId, message.id);
           readPosition = Math.max(readPosition, message.createdPosition);
           assert.ok(readPosition < position, 'An edit must not advance read position');
         }
@@ -57,7 +58,7 @@ export function checkRecovery(calls, frames, lateEdit) {
   }
   assert.equal(notifications.size, 0, 'Unmatched WSS event');
   assert.equal(frames.read[0].readPosition, readPosition);
-  assert.equal(calls.receipts[0].responses[200].readPosition, readPosition);
+  assert.equal(liveCalls.receipts[0].responses[200].readPosition, readPosition);
   assert.equal(frames.delivered[0].messageId, delivery.body.messageId);
 
   assert.equal(late.params.before, first.responses[200].nextBefore);

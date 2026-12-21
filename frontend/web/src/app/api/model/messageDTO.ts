@@ -18,6 +18,10 @@ export interface MessageDTO {
      */
     id: number;
     /**
+     * Неизменная позиция создания сообщения в чате
+     */
+    createdPosition: number;
+    /**
      * Идентификатор чата, в котором находится сообщение
      */
     chatId: number;

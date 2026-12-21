@@ -69,7 +69,8 @@ check_chat_schema() {
 SELECT to_regclass('public.flyway_schema_history') IS NOT NULL AS managed \gset
 \if :managed
 SELECT CASE
-    WHEN bool_or(NOT success OR version NOT IN ('1','2','3')) THEN 'unknown'
+    WHEN bool_or(NOT success OR version NOT IN ('1','2','3','4')) THEN 'unknown'
+    WHEN bool_or(version = '4' AND success) THEN 'v4'
     WHEN bool_or(version = '3' AND success) THEN 'v3'
     WHEN bool_or(version = '2' AND success) THEN 'v2'
     WHEN bool_or(version = '1' AND success) THEN 'v1'
@@ -81,18 +82,18 @@ SELECT CASE WHEN EXISTS (SELECT FROM pg_tables WHERE schemaname = 'public') THEN
 SQL
 ) || fail "$unavailable"
   case "$state" in
-    empty|v3) return 0 ;;
+    empty|v4) return 0 ;;
     legacy) fail "Old Chat database. Keep this PVC and use a clean k3d cluster (see docs/operations/local.md)." ;;
-    v1|v2) ;;
+    v1|v2|v3) ;;
     *) fail "$unavailable" ;;
   esac
 
-  # RollingUpdate can leave a V1 or V2 writer running after the new pod migrates the database.
+  # Stop older writers and publishers before migrating the outbox payload format.
   # Check desired replicas as well as terminating pods. Do not scale the deployment here.
   replicas=$(kube get deployment "$release-api" --ignore-not-found -o jsonpath='{.spec.replicas}') || fail "$unavailable"
   pods=$(kube get pods -l "app=$release-api" -o name) || fail "$unavailable"
   if [[ -n "$pods" || ( -n "$replicas" && "$replicas" != 0 ) ]]; then
-    fail "Migration to V3 requires stopped Chat writers. Scale $release-api to zero, wait for all pods to exit and back up the database (docs/operations/local.md)."
+    fail "Migration to V4 requires stopped Chat writers and publishers. Scale $release-api to zero, wait for all pods to exit and back up the database (docs/operations/local.md)."
   fi
 }
 

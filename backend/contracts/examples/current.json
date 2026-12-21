@@ -104,7 +104,7 @@
   ],
   "sendMessage": [
     {"params":{"chatId":7},"body":{"content":"Привет"},"responses":{
-      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":null},
+      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":null,"createdPosition":121},
       "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
       "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
       "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
@@ -114,7 +114,7 @@
   ],
   "getAllMessagesByChatId": [
     {"params":{"chatId":7},"responses":{
-      "200":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":null}],
+      "200":[{"id":42,"chatId":7,"senderId":1,"content":"Привет","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":null,"createdPosition":121}],
       "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
       "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
       "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
@@ -133,14 +133,14 @@
   ],
   "updateMessage": [
     {"params":{"chatId":7,"msgId":42},"body":{"content":"Привет!"},"responses":{
-      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":"2026-12-13T10:04:00Z"},
+      "200":{"id":42,"chatId":7,"senderId":1,"content":"Привет!","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":"2026-12-13T10:04:00Z","createdPosition":121},
       "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
       "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
       "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
       "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
       "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
     }},
-    {"params":{"chatId":7,"msgId":42},"body":{"content":"  Привет!  "},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"  Привет!  ","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":"2026-12-13T10:04:00Z"}}}
+    {"params":{"chatId":7,"msgId":42},"body":{"content":"  Привет!  "},"responses":{"200":{"id":42,"chatId":7,"senderId":1,"content":"  Привет!  ","sentAt":"2026-12-13T10:03:00.123456Z","updateAt":"2026-12-13T10:04:00Z","createdPosition":121}}}
   ],
   "getAllUsers": [
     {"responses":{
@@ -227,6 +227,25 @@
       "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
       "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
       "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
+  ],
+  "markRead": [
+    {"params":{"chatId":7},"body":{"messageId":42},"responses":{
+      "204":null,
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
+      "404":{"type":"/problems/not_found","title":"Ресурс не найден","status":404,"code":"not_found"},
+      "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
+    }}
+  ],
+  "receipts": [
+    {"params":{"chatId":7},"responses":{
+      "200":{"readPosition":121,"unreadCount":1,"participants":[{"userId":1,"readPosition":121}]},
+      "400":{"type":"/problems/invalid_request","title":"Некорректный запрос","status":400,"code":"invalid_request"},
+      "401":{"type":"/problems/authentication_required","title":"Требуется вход","status":401,"code":"authentication_required"},
+      "403":{"type":"/problems/access_denied","title":"Нет доступа","status":403,"code":"access_denied"},
       "500":{"type":"/problems/internal_error","title":"Внутренняя ошибка сервера","status":500,"code":"internal_error"}
     }}
   ]

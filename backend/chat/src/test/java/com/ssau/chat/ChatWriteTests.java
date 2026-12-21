@@ -391,20 +391,26 @@ class ChatWriteTests extends PostgresTest {
         assertThat(db.queryForList("""
                 SELECT column_name FROM information_schema.columns WHERE table_name='message_outbox'
                 """, String.class)).containsExactlyInAnyOrder("event_id", "chat_id", "message_id", "position",
-                "version", "type", "recorded_at", "published_at", "indexed_at");
+                "version", "type", "recorded_at", "published_at", "indexed_at", "read_position");
         var event = MessageEvent.saved(messages.findById(second.required("id").asLong()).orElseThrow(), 122, FIXTURE_TIME);
         var notification = json.valueToTree(event.notification());
         assertThat(notification.fieldNames()).toIterable()
                 .containsExactlyInAnyOrder("type", "eventId", "chatId", "messageId", "position", "version");
     }
 
-    @Test
-    void partialPublishRetriesTheSameEventForCurrentRecipients(
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void partialPublishRetriesTheSameEventForCurrentRecipients(boolean read,
+            @Autowired com.ssau.chat.service.ReadService reads,
             @Autowired OutboxRepository outbox, @Autowired ChatTime time) throws Exception {
         var example = json.readTree(Path.of("../contracts/examples/redis.json").toFile());
         String issuer = example.required("issuer").asText();
         long chat = groupId();
-        service.sendMessage(chat, "stored", owner.getId());
+        var message = service.sendMessage(chat, "stored", owner.getId());
+        if (read) {
+            db.update("UPDATE message_outbox SET published_at=now()");
+            reads.markRead(chat, message.getId(), member.getId());
+        }
         db.update("""
                 UPDATE app_user SET issuer=?, subject=CASE WHEN id=? THEN ? ELSE username END,
                     profile_iat=1, password=NULL, role=NULL
@@ -416,7 +422,11 @@ class ChatWriteTests extends PostgresTest {
                 .thenThrow(new JedisConnectionException("offline")).thenReturn(0L);
         var publisher = new OutboxPublisher(outbox, json, time, redis, issuer, example.required("environment").asText());
         publisher.publish();
-        assertPairs(1);
+        if (read) {
+            assertThat(json.readTree(payload)).isEqualTo(json.readTree("""
+                    {"type":"read","eventId":"%s","chatId":%d,"readPosition":1}
+                    """.formatted(event.eventId(), chat)));
+        } else assertPairs(1);
         assertThat(outbox.pending()).containsExactly(event);
 
         db.update("UPDATE app_user SET state='DELETED', username=NULL, email=NULL WHERE id=?", member.getId());
@@ -426,6 +436,75 @@ class ChatWriteTests extends PostgresTest {
         assertThat(db.queryForObject("SELECT published_at FROM message_outbox WHERE event_id=? AND indexed_at IS NULL",
                 OffsetDateTime.class, event.eventId()).toInstant()).isEqualTo(FixedTime.EXPECTED);
         assertThat(outbox.pending()).isEmpty();
+    }
+
+    private ResultActions markRead(long chat, long message, UserEntity actor) throws Exception {
+        return mvc.perform(put("/api/messages/chat/{chat}/read", chat).with(user(actor))
+                .contentType(APPLICATION_JSON).content("{\"messageId\":" + message + "}"));
+    }
+
+    private JsonNode receipts(long chat, UserEntity actor) throws Exception {
+        return body(mvc.perform(get("/api/messages/chat/{chat}/receipts", chat).with(user(actor))));
+    }
+
+    @Test
+    void readPositionUsesCreationOrderAndOnlyAdvances() throws Exception {
+        long chat = groupId();
+        var first = service.sendMessage(chat, "first", owner.getId());
+        var second = service.sendMessage(chat, "second", owner.getId());
+        service.sendMessage(chat, "own", member.getId());
+        assertThat(receipts(chat, member).required("readPosition").asLong()).isZero();
+        assertThat(receipts(chat, member).required("unreadCount").asLong()).isEqualTo(2);
+        markRead(chat, second.getId(), member).andExpect(status().isNoContent());
+        var edit = new MessageUpdateRequest();
+        edit.setContent("edited later");
+        var edited = service.updateMessage(chat, first.getId(), edit, owner.getId());
+        assertThat(edited.getCreatedPosition()).isEqualTo(first.getCreatedPosition());
+        markRead(chat, first.getId(), member).andExpect(status().isNoContent());
+        markRead(chat, second.getId(), member).andExpect(status().isNoContent());
+        var state = receipts(chat, member);
+        assertThat(state.required("readPosition").asLong()).isEqualTo(second.getCreatedPosition());
+        assertThat(state.required("unreadCount").asLong()).isZero();
+        assertThat(receipts(chat, owner).required("participants")).isEqualTo(state.required("participants"));
+        assertThat(db.queryForList("SELECT read_position FROM message_outbox WHERE type='read'", Long.class))
+                .containsExactly(second.getCreatedPosition());
+        assertThat(db.queryForObject("SELECT last_position FROM chat WHERE id=?", Long.class, chat)).isEqualTo(4);
+        assertThat(db.queryForObject("SELECT count(*) FROM message_change", Long.class)).isEqualTo(4);
+    }
+
+    @Test
+    void readRequiresMembershipAndMessageInTheSameChatAndRollsBackOnOutboxFailure() throws Exception {
+        long chat = groupId();
+        long otherChat = groupId();
+        long message = service.sendMessage(chat, "first", owner.getId()).getId();
+        long otherMessage = service.sendMessage(otherChat, "other", owner.getId()).getId();
+        var outsider = account("outsider");
+        markRead(chat, message, outsider).andExpect(HttpProblemTests.problem(403, "access_denied"));
+        mvc.perform(get("/api/messages/chat/{chat}/receipts", chat).with(user(outsider)))
+                .andExpect(HttpProblemTests.problem(403, "access_denied"));
+        markRead(chat, otherMessage, member).andExpect(HttpProblemTests.problem(404, "not_found"));
+        markRead(chat, Long.MAX_VALUE, member).andExpect(HttpProblemTests.problem(404, "not_found"));
+        for (String invalid : List.of("{}", "{\"messageId\":0}", "{\"messageId\":null}")) {
+            mvc.perform(put("/api/messages/chat/{chat}/read", chat).with(user(member))
+                    .contentType(APPLICATION_JSON).content(invalid)).andExpect(HttpProblemTests.problem(400, "invalid_request"));
+        }
+        mvc.perform(get("/api/messages/chat/{chat}/receipts", chat))
+                .andExpect(HttpProblemTests.problem(401, "authentication_required"));
+        mvc.perform(put("/api/messages/chat/{chat}/read", chat).contentType(APPLICATION_JSON)
+                .content("{\"messageId\":" + message + "}"))
+                .andExpect(HttpProblemTests.problem(401, "authentication_required"));
+        assertThat(receipts(chat, member).required("readPosition").asLong()).isZero();
+        assertThat(db.queryForList("SELECT * FROM message_outbox WHERE type='read'")).isEmpty();
+        db.execute("ALTER TABLE message_outbox ADD CONSTRAINT reject_read CHECK (type <> 'read')");
+        try {
+            markRead(chat, message, member).andExpect(HttpProblemTests.problem(500, "internal_error"));
+            assertThat(receipts(chat, member).required("readPosition").asLong()).isZero();
+            assertThat(db.queryForList("SELECT * FROM message_outbox WHERE type='read'")).isEmpty();
+        } finally {
+            db.execute("ALTER TABLE message_outbox DROP CONSTRAINT reject_read");
+        }
+        markRead(chat, message, member).andExpect(status().isNoContent());
+        assertThat(receipts(chat, member).required("readPosition").asLong()).isPositive();
     }
 
     @Test

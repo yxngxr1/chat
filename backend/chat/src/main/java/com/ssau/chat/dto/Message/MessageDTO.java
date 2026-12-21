@@ -18,6 +18,9 @@ public class MessageDTO {
     @Schema(description = "Идентификатор сообщения", example = "1")
     private Long id;
 
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1", description = "Неизменная позиция создания сообщения в чате")
+    private long createdPosition;
+
     @NotBlank
     @Schema(description = "Идентификатор чата, в котором находится сообщение", example = "1")
     private Long chatId;    // ID чата

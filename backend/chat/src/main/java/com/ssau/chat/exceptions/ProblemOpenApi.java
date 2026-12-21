@@ -26,11 +26,11 @@ public class ProblemOpenApi {
     private static final Set<String> CHECKS_ACCESS = Set.of(
             "getAllChats", "getChatById", "updateChat", "deleteChat", "joinUserInChat", "leaveUserFromChat",
             "sendMessage", "getAllMessagesByChatId", "getMessagesBefore", "updateMessage", "deleteMessage",
-            "getUsersByChatId", "deleteUser");
+            "getUsersByChatId", "deleteUser", "markRead", "receipts");
     private static final Set<String> LOOKS_UP_RESOURCE = Set.of(
             "getChatById", "createChat", "updateChat", "deleteChat", "joinUserInChat", "leaveUserFromChat",
             "sendMessage", "updateMessage", "deleteMessage", "getMe", "getUserById", "updateUser",
-            "deleteUser", "deleteUser_1");
+            "deleteUser", "deleteUser_1", "markRead");
 
     @Bean
     OpenApiCustomizer problemResponses() {

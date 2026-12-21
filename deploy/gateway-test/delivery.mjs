@@ -31,13 +31,39 @@ async function checkPublisher(http, a, b, first, other) {
     }).trim();
     assert.deepEqual(frame, { type: 'message.created', eventId, chatId: chat.id,
       messageId: message.id, position: 1, version: 1 });
+    assert.equal(message.createdPosition, frame.position);
     return frame;
   }
   // Both sockets were ready before SELF. Any leaked frame would precede PRIVATE on the second socket.
-  await send('SELF', []);
+  const self = await send('SELF', []);
   const shared = await send('PRIVATE', [member.id]);
   assert.deepEqual(await other(), shared);
-  console.log('PASS REST → outbox → Redis → WSS, matching event IDs, no text, SELF isolated, PRIVATE shared');
+  const path = '/api/messages/chat/' + shared.chatId;
+  const mark = (messageId, status = 204) => http(path + '/read', status,
+    { token: b.jwt, method: 'PUT', body: { messageId } });
+  const state = async token => JSON.parse((await http(path + '/receipts', 200, { token })).text);
+  assert.equal((await state(b.jwt)).readPosition, 0);
+  await http('/api/messages/chat/' + self.chatId + '/receipts', 403, { token: b.jwt });
+  await http('/api/messages/chat/' + self.chatId + '/read', 403,
+    { token: b.jwt, method: 'PUT', body: { messageId: self.messageId } });
+  await mark(self.messageId, 404);
+  await mark(shared.messageId);
+  const read = await first();
+  assert.deepEqual(await other(), read);
+  assert.deepEqual(Object.keys(read).sort(), ['chatId', 'eventId', 'readPosition', 'type']);
+  assert.equal(read.type, 'read');
+  assert.equal(read.chatId, shared.chatId);
+  assert.equal(read.readPosition, shared.position);
+  await mark(shared.messageId);
+  assert.equal((await state(b.jwt)).unreadCount, 0);
+  assert.equal((await state(a.jwt)).participants.find(p => p.userId === member.id).readPosition, shared.position);
+  const persisted = execFileSync('kubectl', ['-n', 'vtelegramme-local', 'exec', '-i', 'chat-db-0',
+    '--', 'sh', '-ec', 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'], {
+    input: `SELECT event_id FROM message_outbox WHERE chat_id=${shared.chatId} AND type='read';`,
+    encoding: 'utf8', timeout: 10000,
+  }).trim();
+  assert.equal(persisted, read.eventId, 'Repeat must leave exactly one stored read event');
+  console.log('PASS REST → outbox → Redis → WSS, matching IDs, isolated SELF, shared PRIVATE, persisted read and repeat');
 }
 
 export async function checkDelivery(dir, a, b) {

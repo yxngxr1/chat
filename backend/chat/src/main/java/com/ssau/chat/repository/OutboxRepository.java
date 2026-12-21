@@ -1,6 +1,7 @@
 package com.ssau.chat.repository;
 
 import com.ssau.chat.entity.MessageEvent.Notification;
+import com.ssau.chat.entity.OutboxNotification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -15,12 +16,14 @@ import java.util.UUID;
 public class OutboxRepository {
     private final JdbcTemplate db;
 
-    public List<Notification> pending() {
+    public List<OutboxNotification> pending() {
         return db.query("""
-                SELECT type, event_id, chat_id, message_id, position, version
+                SELECT type, event_id, chat_id, message_id, position, version, read_position
                 FROM message_outbox WHERE published_at IS NULL
                 ORDER BY recorded_at, chat_id, position LIMIT 50
-                """, (rs, row) -> new Notification(rs.getString("type"), rs.getObject("event_id", UUID.class),
+                """, (rs, row) -> rs.getString("type").equals("read")
+                ? new OutboxNotification.Read("read", rs.getObject("event_id", UUID.class), rs.getLong("chat_id"), rs.getLong("read_position"))
+                : new Notification(rs.getString("type"), rs.getObject("event_id", UUID.class),
                 rs.getLong("chat_id"), rs.getLong("message_id"), rs.getLong("position"), rs.getLong("version")));
     }
 
