@@ -140,7 +140,7 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   await refresh(other);
   step('Angular password login');
   await button(a, 'Войти через Keycloak').click();
-  const [me, chats, active] = await Promise.all([api(a, 'users/me'), api(a, 'chats'), subscription(a), signIn(a)]);
+  let [me, chats, active] = await Promise.all([api(a, 'users/me'), api(a, 'chats'), subscription(a), signIn(a)]);
   assert.equal((await me.json()).id, first.user.id);
   assert.deepEqual((await chats.json()).map(item => item.id), [first.chat.id]);
   assert.equal(await a.locator('.chat-name').innerText(), first.chat.name);
@@ -180,6 +180,17 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
     assert.deepEqual(await page.locator('.message-text').allTextContents(), messages.map(m => m.content));
   }
 
+  step('background recipient tab');
+  // Playwright's Firefox forces every page active (docShell.forceActiveState/overrideHasFocus).
+  // Emulate the browser lifecycle; HTTP, layout, IntersectionObserver and WSS remain real.
+  await b.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'});
+    Object.defineProperty(document, 'hasFocus', {configurable: true, value: () => false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await b.evaluate(() => document.visibilityState), 'hidden');
+  let readCommands = 0;
+  b.on('request', r => { if (r.url() === url + '/read' && r.method() === 'PUT') readCommands++; });
   step('single POST, notification and history in both browsers');
   const [notification, loaded, sent] = await Promise.all([
     created(other.socket), latest(b), send('first ' + username)
@@ -195,6 +206,38 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   assert.equal(posts, 1);
   assert.ok(!unsafe);
   console.log('PASS PRIVATE', chat.id, 'single POST', sent.id, 'WSS without text, one row per browser, no STOMP');
+
+  step('background tab keeps the message unread');
+  const savedReceipts = await b.evaluate(async ({path, token}) => {
+    const response = await fetch('/api/' + path + '/receipts', {headers: {Authorization: 'Bearer ' + token}});
+    if (!response.ok) throw new Error('Receipts failed');
+    return response.json();
+  }, {path, token: other.tokens.access_token});
+  assert.equal(savedReceipts.readPosition, 0);
+  assert.equal(readCommands, 0);
+  await a.getByText('Отправлено', {exact: true}).waitFor();
+  step('viewing the incoming message persists read and notifies the sender');
+  const [read, receipt] = await Promise.all([
+    b.waitForResponse(r => r.url() === url + '/read' && r.request().method() === 'PUT' && r.status() === 204),
+    api(a, path + '/receipts'), b.evaluate(() => {
+      delete document.visibilityState;
+      delete document.hasFocus;
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    })
+  ]);
+  assert.deepEqual(read.request().postDataJSON(), {messageId: sent.id});
+  assert.ok((await receipt.json()).participants.some(p => p.userId === other.user.id && p.readPosition >= sent.createdPosition));
+  await a.getByText('Прочитано', {exact: true}).waitFor();
+  assert.equal(readCommands, 1);
+  step('sender reload restores the read label from receipts');
+  const [reconnected, restored] = await Promise.all([
+    subscription(a), api(a, path + '/receipts'), a.reload({waitUntil: 'commit'})
+  ]);
+  active = reconnected;
+  assert.ok((await restored.json()).participants.some(p => p.userId === other.user.id && p.readPosition >= sent.createdPosition));
+  await a.getByText('Прочитано', {exact: true}).waitFor();
+  console.log('PASS READ-02 simulated background: no PUT, viewing: read 204 and sender label, reload: persisted receipt');
 
   step('miss a publication with recipient WSS disconnected');
   hold = Promise.withResolvers();

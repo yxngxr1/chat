@@ -29,7 +29,7 @@ describe('ChatDialogComponent history', () => {
     request('users/chat/' + id).flush([]);
   };
 
-  function open(oidc = false) {
+  function open(oidc = false, loadMetadata = true) {
     route.next(convertToParamMap({id: 7}));
     TestBed.configureTestingModule({
       imports: [ChatDialogComponent],
@@ -46,7 +46,7 @@ describe('ChatDialogComponent history', () => {
     fixture = TestBed.createComponent(ChatDialogComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
-    metadata(7);
+    if (loadMetadata) metadata(7);
   }
 
   afterEach(() => mock.verify());
@@ -116,6 +116,126 @@ describe('ChatDialogComponent history', () => {
     current.flush([]);
     incoming.next(older);
     expect(component.messages$.value).toEqual([]);
+  });
+
+  describe('OIDC read receipts', () => {
+    let intersect: () => void;
+    let focused: jasmine.Spy;
+    let visibility: jasmine.Spy;
+    let disconnected: jasmine.Spy;
+    const incomingMessage = (id: number) => ({...message(id, '2026-12-21T12:00:00Z'), senderId: 2});
+    const receipts = (own = 0, peer = 0, chatId = 7) => request('messages/chat/' + chatId + '/receipts')
+      .flush({readPosition: own, unreadCount: 0, participants: [{userId: 1, readPosition: own}, {userId: 2, readPosition: peer}]});
+    const privateChat = (id = 7, type = 'PRIVATE') => {
+      request('chats/' + id).flush({id, name: 'chat', type});
+      request('users/chat/' + id).flush([]);
+    };
+    const put = () => {
+      const req = request('messages/chat/7/read');
+      expect(req.request.method).toBe('PUT');
+      return req;
+    };
+    function render(visible: number[]) {
+      fixture.detectChanges();
+      const viewport = fixture.nativeElement.querySelector('.messages-container');
+      viewport.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+      fixture.nativeElement.querySelectorAll('.message-item').forEach((row: HTMLElement) => {
+        row.getBoundingClientRect = () => new DOMRect(0, visible.includes(Number(row.dataset['messageId'])) ? 20 : 300, 200, 50);
+      });
+    }
+    beforeEach(() => {
+      disconnected = jasmine.createSpy('disconnect');
+      spyOn(window, 'IntersectionObserver').and.callFake(function(callback) {
+        intersect = () => callback([], {} as IntersectionObserver);
+        return {observe() {}, disconnect: disconnected} as unknown as IntersectionObserver;
+      });
+      focused = spyOn(document, 'hasFocus').and.returnValue(true);
+      visibility = spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
+      open(true, false);
+    });
+
+    it('marks only visible incoming messages in a focused, visible tab', () => {
+      privateChat(); receipts();
+      history().flush([message(9, '2026-12-21T12:00:00Z'), incomingMessage(8), incomingMessage(7)]);
+      render([9]); intersect();
+      mock.expectNone(req => req.method === 'PUT');
+      render([7, 8, 9]);
+      visibility.and.returnValue('hidden'); intersect();
+      mock.expectNone(req => req.method === 'PUT');
+      visibility.and.returnValue('visible'); focused.and.returnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      mock.expectNone(req => req.method === 'PUT');
+      focused.and.returnValue(true); window.dispatchEvent(new Event('focus'));
+      const read = put(); expect(read.request.body).toEqual({messageId: 8}); read.flush(null);
+      intersect(); mock.expectNone(req => req.method === 'PUT');
+    });
+
+    it('checks visibility when chat metadata arrives after rendered history', () => {
+      history().flush([incomingMessage(5)]); render([5]); intersect();
+      mock.expectNone(req => req.method === 'PUT');
+      privateChat();
+      const read = put(); expect(read.request.body).toEqual({messageId: 5}); read.flush(null);
+      receipts(); intersect(); mock.expectNone(req => req.method === 'PUT');
+    });
+
+    it('coalesces reads and retries a failed PUT on a later focus event', () => {
+      privateChat(); receipts(); history().flush([incomingMessage(5)]); render([5]); intersect();
+      const first = put();
+      events.next({type: 'message.created', chatId: 7, messageId: 7});
+      history().flush([incomingMessage(7), incomingMessage(6), incomingMessage(5)]); render([5, 6, 7]); intersect();
+      mock.expectNone(req => req.method === 'PUT');
+      first.flush(null);
+      const second = put(); expect(second.request.body).toEqual({messageId: 7});
+      intersect(); mock.expectNone(req => req.method === 'PUT');
+      second.flush(null, {status: 503, statusText: 'Unavailable'});
+      mock.expectNone(req => req.method === 'PUT');
+      window.dispatchEvent(new Event('focus'));
+      const retry = put(); expect(retry.request.body).toEqual({messageId: 7}); retry.flush(null);
+    });
+
+    it('uses the peer receipt, keeps the maximum and restores it on reopening', () => {
+      privateChat(); receipts(10, 0);
+      history().flush([message(5, '2026-12-21T12:00:00Z')]); render([5]);
+      const status = () => fixture.nativeElement.querySelector('.read-status').textContent.trim();
+      expect(status()).toBe('Отправлено');
+      events.next({type: 'read', chatId: 8}); mock.expectNone(req => req.method === 'GET');
+      events.next({type: 'read', chatId: 7}); const stale = request('messages/chat/7/receipts');
+      events.next({type: 'read', chatId: 7}); expect(stale.cancelled).toBeTrue();
+      receipts(10, 5); fixture.detectChanges(); expect(status()).toBe('Прочитано');
+      events.next({type: 'read', chatId: 7}); receipts(0, 0);
+      fixture.detectChanges(); expect(status()).toBe('Прочитано');
+      route.next(convertToParamMap({id: 7})); privateChat(); receipts(10, 5);
+      history().flush([message(5, '2026-12-21T12:00:00Z')]); render([5]);
+      expect(status()).toBe('Прочитано');
+    });
+
+    it('refreshes receipts on ready/resync and retries visible reading after reconnect', () => {
+      privateChat(); receipts(); history().flush([incomingMessage(5)]); render([5]); intersect();
+      put().flush(null, {status: 503, statusText: 'Unavailable'});
+      events.next({type: 'ready'}); put().flush(null); receipts(5); history().flush([incomingMessage(5)]);
+      events.next({type: 'resync_required'}); receipts(5); history().flush([incomingMessage(5)]);
+      mock.expectNone(req => req.method === 'PUT');
+    });
+
+    it('cancels reading and receipts on navigation and logout, ignoring queued observers', () => {
+      privateChat(); receipts(); history().flush([incomingMessage(5)]); render([5]); intersect();
+      const oldObserver = intersect;
+      const read = put(); events.next({type: 'read', chatId: 7}); const oldReceipts = request('messages/chat/7/receipts');
+      route.next(convertToParamMap({id: 8}));
+      expect(read.cancelled && oldReceipts.cancelled).toBeTrue();
+      oldObserver(); mock.expectNone(req => req.method === 'PUT');
+      privateChat(8); const pending = request('messages/chat/8/receipts'); history(8).flush([]); render([]);
+      active.next(false); expect(pending.cancelled).toBeTrue(); expect(disconnected).toHaveBeenCalled();
+      intersect(); window.dispatchEvent(new Event('focus')); events.next({type: 'ready'});
+      mock.expectNone(req => req.method === 'PUT' || req.method === 'GET');
+    });
+
+    it('does not enable read receipts for a group', () => {
+      privateChat(7, 'GROUP'); history().flush([incomingMessage(5), message(6, '2026-12-21T12:00:00Z')]);
+      render([5, 6]); intersect(); events.next({type: 'read', chatId: 7});
+      expect(fixture.nativeElement.querySelector('.read-status')).toBeNull();
+      mock.expectNone(req => req.method === 'PUT' || req.url.endsWith('/receipts'));
+    });
   });
 
   describe('OIDC', () => {
