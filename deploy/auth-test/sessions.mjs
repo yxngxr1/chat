@@ -26,6 +26,7 @@ async function openBrowser(name) {
   contexts.push(context);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
+  if (process.argv[3] === '--web') return page;
   // Intercept only the SPA callback. Requests to the issuer use the real browser and CORS.
   await page.addInitScript(callback => {
     if (location.origin + location.pathname === callback) {
@@ -104,16 +105,20 @@ async function login(page, name, secret) {
   await page.locator('#kc-login').click();
 }
 
-async function register(page, name) {
-  step = 'registration';
-  const flow = request();
-  await page.goto(flow.url.href);
-  await page.getByRole('link', { name: 'Register' }).click();
+async function submitRegistration(page, name) {
   for (const [field, value] of Object.entries({
     username: name, firstName: 'Local', lastName: 'Smoke', email: name + '@example.test',
     password, 'password-confirm': password
   })) await page.locator('#' + field).fill(value);
   await page.locator('[type=submit]').last().click();
+}
+
+async function register(page, name) {
+  step = 'registration';
+  const flow = request();
+  await page.goto(flow.url.href);
+  await page.getByRole('link', { name: 'Register' }).click();
+  await submitRegistration(page, name);
   const first = await exchange(page, flow);
   assert.ok(!first.realm_access.roles.includes('chat-admin'));
   if (process.argv[3] === '--delivery') return first;
@@ -145,6 +150,15 @@ async function register(page, name) {
 
 async function run() {
   const a = await openBrowser('first');
+  if (process.argv[3] === '--web') {
+    const { checkWeb } = await import('./web.mjs');
+    await checkWeb(a, await openBrowser('other'), {
+      username, submitRegistration, config,
+      signIn: page => login(page, username, password),
+      step: label => step = label
+    });
+    return;
+  }
   let first = await register(a, username);
   if (process.argv[3] === '--delivery') {
     const other = await register(await openBrowser('other'), newName);
@@ -266,7 +280,7 @@ try {
   await run();
 } catch (error) {
   // Playwright diagnostics can contain authorization URLs. Report only the failing step and line.
-  const source = error.stack?.match(/sessions[.]mjs:[0-9]+/)?.[0];
+  const source = error.stack?.match(/(?:sessions|web)[.]mjs:[0-9]+/)?.[0];
   console.error('FAIL', step, error.name, source);
   process.exitCode = 1;
 } finally {

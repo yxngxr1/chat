@@ -13,7 +13,7 @@ flowchart LR
     Java -->|JPA и JDBC| PG[("PostgreSQL")]
 ```
 
-В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. В test с Keycloak путь WSS для уведомлений ведёт к Go Delivery, подключённому к Redis. В [профиле OIDC](operations/local.md#изолированный-chat-с-keycloak) уведомления публикует Chat из PostgreSQL outbox. При включённом Keycloak OIDC доступен через свой TLS-хост.
+В [локальном k3d](operations/local.md#gateway-в-k3d) Traefik отдаёт статику из Web UI, отправляет HTTP API через Gateway в Chat и оставляет SockJS в Chat. В test с Keycloak путь WSS для уведомлений ведёт к Go Delivery, подключённому к Redis. В [профиле OIDC](operations/local.md#изолированный-chat-с-keycloak) Angular [входит через Keycloak](architecture/identity-access.md#angular-с-keycloak) на отдельном TLS-хосте, а Chat публикует уведомления из PostgreSQL outbox.
 
 ## Целевая схема
 
@@ -49,7 +49,7 @@ Chat Service владеет сообщениями и правами, Delivery S
 ## Порядок внедрения
 
 1. **Транспорт.** Подключить Go Delivery к Gateway и Redis. Проверить доставку контрольного события. Затем связать outbox Chat с Redis.
-2. **Пользователи.** Включить OIDC в Angular. Перевести отправку на HTTP и получение уведомлений на WSS. При подключении обновлять историю через существующий REST.
+2. **Пользователи.** В Angular с OIDC перевести отправку на HTTP и получение уведомлений на WSS. При подключении обновлять историю через существующий REST.
 3. **Прочтение.** Сохранить позицию просмотра в Chat, уведомить отправителя и показать отметку в диалоге.
 
 [После демо](roadmap/2026-Q4.md#после-демо) остаются повторы команд и восстановление по курсору, поиск, удалённое размещение, наблюдаемость и полная приёмка релиза.
