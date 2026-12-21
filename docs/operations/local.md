@@ -202,23 +202,27 @@ curl --cacert "${TMPDIR:-/tmp}/vtelegramme-ca.crt" -fsS \
 
 ### Изолированный Chat с Keycloak
 
-Для проверки outbox нужны [зависимости проверки Delivery](#gateway-в-k3d) и отдельный кластер с чистой БД. Освободите порты 8081 и 8443. Пример для перехода с запущенного `delivery-demo` на том же Docker с сохранением томов.
+Для входа через Angular нужны [зависимости проверки Delivery](#gateway-в-k3d), включая Firefox и NSS certutil, и отдельный кластер с чистыми БД. В старом realm до AUTH-03 нет HTTPS-адреса возврата. Повторный запуск Helm его не добавит. Освободите порты 8081 и 8443. Если их занимает `publisher-demo`, остановите его командой `k3d cluster stop publisher-demo` с сохранением томов.
 
 ```sh
-k3d cluster stop delivery-demo
-export LOCAL_CLUSTER=publisher-demo
+export LOCAL_CLUSTER=auth03-demo
 make local-up PROFILE=oidc
+bash deploy/auth-smoke.sh --web
 make local-delivery-smoke PROFILE=oidc
 ```
 
-`PROFILE=oidc` применяет `values-oidc.yaml` поверх test, запускает одну реплику Chat и две Delivery. Пароль Redis берётся из Secret `chat-redis`. Проверка использует две сессии Keycloak, отправляет сообщения через HTTPS в SELF и PRIVATE и сверяет кадры WSS с UUID из outbox. Второй пользователь должен получить только PRIVATE. Для повторного запуска сохраняйте `LOCAL_CLUSTER` и `PROFILE=oidc`. Чтобы вернуться к прежнему кластеру, выполните `k3d cluster stop publisher-demo`, `export LOCAL_CLUSTER=delivery-demo` и `k3d cluster start "$LOCAL_CLUSTER"`.
+`PROFILE=oidc` применяет `values-oidc.yaml` поверх test, включает [вход Angular через Keycloak](../architecture/identity-access.md#angular-с-keycloak), запускает одну реплику Chat и две Delivery. Пароль Redis берётся из Secret `chat-redis`. При обновлении сохраняйте `LOCAL_CLUSTER` и `PROFILE=oidc`. Для возврата к прежнему кластеру выполните `k3d cluster stop auth03-demo`, `export LOCAL_CLUSTER=publisher-demo` и `k3d cluster start "$LOCAL_CLUSTER"`.
+
+- [Проверка Angular](../../deploy/auth-test/web.mjs) открывает приложение в двух временных профилях Firefox с доверием обоим CA. Она создаёт двух пользователей и по одному чату SELF, ускоряет таймер браузера для настоящего refresh, проверяет смену сокета, выход из одной сессии и повторный вход. Доступ администратора не нужен.
+- [Проверка Delivery](../../deploy/gateway-test/delivery.mjs) сохраняет HTTP callback на 8081. Она отправляет сообщения через HTTPS в SELF и PRIVATE и сверяет кадры WSS с UUID из outbox. Второй пользователь должен получить только PRIVATE. До WEB-01 сам Angular использует SockJS и STOMP.
+- Для ручного входа импортируйте публичные CA [приложения](#gateway-в-k3d) и [Keycloak](#keycloak-в-k3d) в каждый временный профиль Firefox. Откройте [чат](https://chat.localhost:8443/) и выберите «Создать аккаунт» или «Войти через Keycloak». Нужны два отдельных профиля браузера, поскольку вкладки одного профиля используют общую сессию Keycloak.
 
 При первом запуске профиля создаётся Secret `chat-deletion`. Доставка не требует административных прав Keycloak. Для удаления учётных записей настройте отдельного клиента по шагу 1 ниже с тем же Secret.
 
 `AUTH=1` сохраняет старый вход Angular. Для OIDC нужен отдельный релиз и чистая база. [Overlay](../../deploy/values-oidc.yaml) применяйте последним. Там указано только имя отдельного Secret `chat-deletion` с ключом `CHAT_KEYCLOAK_CLIENT_SECRET`. Сгенерируйте случайный секрет, минимум 32 байта. Передайте его отдельно от bootstrap и `chat-web`. Клиент импорта выключен до настройки. Не передавайте секрет в Helm values, командную строку, логи или репозиторий.
 
 1. В выделенном realm нового или существующего Keycloak 26.8.2 выполните `node deploy/configure-deletion.mjs` из корня с переменными окружения `KEYCLOAK_URL` (HTTPS либо loopback), `KEYCLOAK_ADMIN_TOKEN` администратора настройки и `CHAT_KEYCLOAK_CLIENT_SECRET`. Удалите служебные переменные из окружения после вызова. Скрипт повторяемый. Он настраивает только `chat-deletion`, ограничивает scope роли и назначает service account роль `realm-management/manage-users`. Она шире удаления, поэтому нужен отдельный realm. В [26.8.2](https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/resources/admin/AdminRoot.java) нужен также scope `kc-admin-api` и соответствующая аудитория Admin REST.
-2. Запустите Chat без `legacy-auth` с `CHAT_KEYCLOAK_ISSUER=https://auth.localhost:8443/realms/vtelegramme`, `CHAT_KEYCLOAK_SERVER=http://chat-keycloak:8080` для локального релиза chat, `CHAT_KEYCLOAK_REALM=vtelegramme` и этим Secret. Адрес server задаётся без конечной косой черты. Для другого релиза замените DNS сервиса. Внутренний HTTP допускается на локальном стенде. Проверяйте `/api/users/me` с access token клиента `chat-web`. Прежний интерфейс требует `legacy-auth` до AUTH-03.
+2. Запустите Chat без `legacy-auth` с `CHAT_KEYCLOAK_ISSUER=https://auth.localhost:8443/realms/vtelegramme`, `CHAT_KEYCLOAK_SERVER=http://chat-keycloak:8080` для локального релиза chat, `CHAT_KEYCLOAK_REALM=vtelegramme` и этим Secret. Адрес server задаётся без конечной косой черты. Для другого релиза замените DNS сервиса. Внутренний HTTP допускается на локальном стенде. Проверяйте `/api/users/me` с access token клиента `chat-web`.
 3. При раздельных адресах UI и API разрешённые origins задаются через `CHAT_CLIENT_ORIGINS` списком через запятую. В Helm для входа через GW-01 разрешены `http://localhost:8081` и `https://chat.localhost:8443`. При прямом запуске Chat по умолчанию разрешены `http://localhost:4200`, `http://127.0.0.1:4200` и `http://localhost:8081`. Для SockJS разрешены запросы с credentials только с доверенных origins.
 
 Для проверок без k3d из корня подготовьте JDK 21, Docker, Node.js, установленный Chrome, `npm ci --prefix deploy/auth-test`, `sh backend/chat/gradlew -p backend/chat bootJar`, `npm ci --prefix frontend/web` и `npm --prefix frontend/web run build`. [Проверка PKCE](../../deploy/auth-test/chat.mjs) запускается командой `node deploy/auth-test/chat.mjs`, [прежнего UI](../../deploy/auth-test/legacy.mjs) — `node deploy/auth-test/legacy.mjs`. Обе используют временные БД и loopback. Старый клиент проверяется в двух вкладках со сроком access token 18 секунд.

@@ -2,13 +2,21 @@
 
 ## Сейчас
 
-По умолчанию Chat работает как Resource Server Keycloak. Для прежнего Angular в Compose и локальных values явно включён `legacy-auth`. Переключение между режимами требует перезапуска и отдельной базы для OIDC. Ошибка проверки JWKS не включает прежний вход.
+По умолчанию Chat работает как Resource Server Keycloak. В Compose, local и test явно включён `legacy-auth`. Для [стенда OIDC](../operations/local.md#изолированный-chat-с-keycloak) нужны отдельные базы Chat и Keycloak. Ошибка проверки JWKS не включает прежний вход.
 
 Оба транспорта используют [TokenVerifier](../../backend/chat/src/main/java/com/ssau/chat/security/TokenVerifier.java). В [ChatPrincipal](../../backend/chat/src/main/java/com/ssau/chat/security/ChatPrincipal.java) входят внутренний ID, неизменяемые права и срок действия. Имя principal — десятичная запись ID. Прикладные сервисы получают ID и при необходимости право администратора. Пароль, сущность JPA и JWT в principal не сохраняются.
 
 В [режиме Keycloak](../../backend/chat/src/main/java/com/ssau/chat/security/KeycloakSecurity.java) нужны RS256, точный issuer, аудитория `chat-api`, `azp=chat-web`, `typ=Bearer`, `sub`, `iat` и `exp`. Для времени выпуска допускается опережение на две секунды. Срок и `nbf` проверяются без допуска. В `realm_access.roles` обязательна `chat-user`, дополнительная `chat-admin` даёт ADMIN. Новые права видны по новому access token.
 
 [Профиль](../../backend/chat/src/main/java/com/ssau/chat/repository/ProfileRepository.java) возникает при первом HTTP-запросе или CONNECT. Только пара `(iss, sub)` определяет пользователя. Имя и почта обязательны, обновляются по более новому `iat`. При равном времени остаётся первая версия. Изменять данные и пароль нужно в Keycloak. Получить внутренний ID можно через `GET /api/users/me`.
+
+### Angular с Keycloak
+
+В `PROFILE=oidc` [чарт](../../deploy/chart/templates/web-config.yaml) передаёт приложению публичный issuer и HTTPS origin. [При запуске](../../frontend/web/src/main.ts) браузер переходит на этот origin и до инициализации маршрутов обрабатывает возврат из Keycloak. Код авторизации приходит во фрагменте адреса. [Адаптер](../../frontend/web/src/app/services/oidc-session.ts) проверяет состояние входа, обменивает код с PKCE S256 и восстанавливает маршрут открытого чата. При перезагрузке `check-sso` проверяет сессию Keycloak. Вход и регистрацию обслуживает Keycloak, из профиля доступна Account Console.
+
+[Защита маршрута](../../frontend/web/src/app/guard/auth.guard.ts) открывает чаты после получения внутреннего ID от `GET /api/users/me`. При временной ошибке доступны повтор и выход. Токены хранятся только в памяти. [Перехватчик](../../frontend/web/src/app/services/AuthInterceptor.ts) проверяет срок перед запросами к API Chat. Таймер заранее обновляет токен и [переподключает STOMP](../../frontend/web/src/app/services/WebSocket.service.ts) даже без запросов. Для Chat и Delivery предусмотрен один access token с двумя аудиториями.
+
+При выходе Angular закрывает сокет и сбрасывает профиль. Адаптер завершает сессию Keycloak через POST, передавая `id_token_hint` в теле. При отказе refresh клиент завершает локальную сессию. Запоздалый ответ не восстанавливает доступ. Выданный access token может оставаться действительным до `exp`.
 
 ### Прежний клиент и общие права
 
@@ -33,7 +41,7 @@
 
 ### Контракт локального Keycloak
 
-На [стенде AUTH-01](../operations/local.md#keycloak-в-k3d) работает отдельный [realm vtelegramme](../../deploy/chart/vtelegramme-realm.json). Браузерный тест использует публичный клиент `chat-web` с Authorization Code и обязательным PKCE S256. Допустимы только origin `http://localhost:8081` и адрес возврата после входа и выхода `http://localhost:8081/`. В токене есть `sub`, идентификатор сессии `sid`, срок действия `exp` и аудитории `chat-api` и `delivery-api`. Роль `chat-user` выдаётся при регистрации. Роль `chat-admin` назначается отдельно и не даёт прав управления Keycloak. Обе читаются из `realm_access.roles`.
+На [стенде AUTH-01](../operations/local.md#keycloak-в-k3d) работает отдельный [realm vtelegramme](../../deploy/chart/vtelegramme-realm.json). Публичный клиент `chat-web` использует Authorization Code и обязательный PKCE S256. Для входа и выхода разрешены только `https://chat.localhost:8443/` для Angular и `http://localhost:8081/` для проверок. Разрешены соответствующие два origin без масок. В токене есть `sub`, идентификатор сессии `sid`, срок действия `exp` и аудитории `chat-api` и `delivery-api`. Роль `chat-user` выдаётся при регистрации. Роль `chat-admin` назначается отдельно и не даёт прав управления Keycloak. Обе читаются из `realm_access.roles`.
 
 | Параметр для AUTH-02 и DEL-01 | Значение в local |
 |---|---|
@@ -47,7 +55,7 @@
 
 ## План
 
-[AUTH-03](../backlog/identity/AUTH-03.md) переводит браузер на OIDC и получение внутреннего ID из `/api/users/me`. Управление устройствами и принудительный отзыв сессии по `sid` отложены до завершения демо.
+[WEB-01](../backlog/web/WEB-01.md) переведёт клиент OIDC с STOMP на HTTP и WSS Delivery. Управление устройствами и принудительный отзыв сессии по `sid` отложены до завершения демо.
 
 ### После демо
 

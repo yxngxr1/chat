@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 source deploy/common.sh
-[[ $# == 0 || ( $# == 1 && ( "$1" == --restart || "$1" == --delivery ) ) ]] || fail "Usage: bash deploy/auth-smoke.sh [--restart|--delivery]"
+[[ $# == 0 || ( $# == 1 && ( "$1" == --restart || "$1" == --delivery || "$1" == --web ) ) ]] || fail "Usage: bash deploy/auth-smoke.sh [--restart|--delivery|--web]"
 for tool in node certutil curl jq; do
   command -v "$tool" >/dev/null || fail "Missing command: $tool (see docs/operations/local.md)"
 done
@@ -51,6 +51,14 @@ trap 'rm -rf "$run_dir"' EXIT
 mkdir "$run_dir/firefox"
 certutil -N -d "sql:$run_dir/firefox" --empty-password
 certutil -A -d "sql:$run_dir/firefox" -n auth-local -t 'C,,' -i "$run_dir/ca.crt"
+if [[ ${1:-} == --web ]]; then
+  kube get configmap "$release-web" -o json | jq -e '.data["runtime-config.js"] | contains("window.chatOidc")' >/dev/null ||
+    fail "Use the isolated PROFILE=oidc cluster"
+  kube get secret "$release-gateway-tls" -o go-template='{{index .data "ca.crt" | base64decode}}' > "$run_dir/chat.crt"
+  certutil -A -d "sql:$run_dir/firefox" -n chat-local -t 'C,,' -i "$run_dir/chat.crt"
+  node deploy/auth-test/sessions.mjs "$run_dir" --web </dev/null
+  exit
+fi
 if [[ ${1:-} == --delivery ]]; then
   kube get deployment "$release-gateway" -o json | jq -e --arg dest "ws://$release-delivery:8080" '
     any(.spec.template.spec.containers[0].env[]; .name == "EVENTS_URI" and .value == $dest)' >/dev/null

@@ -1,5 +1,18 @@
 <!-- login.component.html -->
 <div class="center-container">
+  @if (authService.oidc; as oidc) {
+    <mat-card class="oidc">
+      @if (authService.isAuthenticated$ | async) {
+        <h2>Не удалось загрузить профиль</h2>
+        <a mat-flat-button routerLink="/">Повторить</a>
+        <button mat-button (click)="authService.logout()">Выйти</button>
+      } @else {
+        <h2>Вход в ВТелеграмме</h2>
+        <button mat-flat-button (click)="oidc.login()">Войти через Keycloak</button>
+        <button mat-button (click)="oidc.register()">Создать аккаунт</button>
+      }
+    </mat-card>
+  } @else {
   <mat-card>
     <mat-tab-group mat-align-tabs="center">
       <!-- Вкладка логина -->
@@ -72,4 +85,5 @@
       </mat-tab>
     </mat-tab-group>
   </mat-card>
+  }
 </div>

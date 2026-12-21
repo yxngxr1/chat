@@ -1,9 +1,10 @@
-import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, catchError, distinctUntilChanged, EMPTY, fromEvent, map, Subscription, switchMap } from 'rxjs';
+import { Injectable, OnDestroy, Optional } from '@angular/core';
+import { BehaviorSubject, catchError, distinctUntilChanged, EMPTY, fromEvent, map, of, skip, Subscription, switchMap } from 'rxjs';
 import { Router } from '@angular/router';
 import { StorageService } from './storage.service';
 import { ApiService } from './api.service';
 import { LoginResponse, UserDTO } from '../api';
+import { OidcSession } from './oidc-session';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements OnDestroy {
@@ -15,10 +16,22 @@ export class AuthService implements OnDestroy {
   readonly accessToken$;
   readonly isAuthenticated$;
 
-  constructor(private router: Router, private storage: StorageService, api: ApiService) {
-    this.tokens = new BehaviorSubject(this.getAccessToken());
+  constructor(
+    private router: Router, private storage: StorageService, private api: ApiService,
+    @Optional() readonly oidc?: OidcSession
+  ) {
+    this.tokens = oidc ? oidc.tokens : new BehaviorSubject(this.getAccessToken());
     this.accessToken$ = this.tokens.asObservable();
     this.isAuthenticated$ = this.tokens.pipe(map(Boolean), distinctUntilChanged());
+    if (oidc) {
+      this.subscriptions.add(this.isAuthenticated$.pipe(skip(1)).subscribe(active => {
+        if (!active) {
+          this.profile.next(null);
+          void this.router.navigate(['/login'], { replaceUrl: true });
+        }
+      }));
+      return;
+    }
     this.subscriptions.add(this.tokens.pipe(
       switchMap(token => {
         this.scheduleExpiry(token);
@@ -40,18 +53,36 @@ export class AuthService implements OnDestroy {
     }));
   }
 
+  get ready(): boolean {
+    return !!this.getAccessToken() && (!this.oidc || !!this.profile.value);
+  }
+
+  ensureProfile() {
+    if (!this.oidc || this.ready || !this.getAccessToken()) return of(this.ready);
+    return this.api.apiService.getMe().pipe(
+      map(user => {
+        if (!this.getAccessToken() || !Number.isSafeInteger(user.id) || user.id <= 0) return false;
+        this.profile.next(user);
+        return true;
+      }),
+      catchError(() => of(false))
+    );
+  }
+
   ngOnDestroy(): void {
     clearTimeout(this.expiry);
     this.subscriptions.unsubscribe();
   }
 
   login(jwt: LoginResponse): void {
+    if (this.oidc) return;
     this.profile.next(null);
     this.replaceTokens(jwt);
     void this.router.navigate(['/']);
   }
 
   acceptProfileUpdate(original: string, jwt: LoginResponse, user: UserDTO): void {
+    if (this.oidc) return;
     if (!this.matches(original, user.id) || this.userId(jwt.accessToken) !== user.id) return;
     this.profile.next(user);
     this.replaceTokens(jwt);
@@ -63,6 +94,10 @@ export class AuthService implements OnDestroy {
   }
 
   logout(): void {
+    if (this.oidc) {
+      void this.oidc.end(true);
+      return;
+    }
     this.storage.removeItem('refreshToken');
     this.storage.removeItem('accessToken');
     this.tokens.next(null);
@@ -71,7 +106,7 @@ export class AuthService implements OnDestroy {
   }
 
   getAccessToken(): string | null {
-    return this.storage.getItem('accessToken');
+    return this.oidc ? this.oidc.tokens.value : this.storage.getItem('accessToken');
   }
 
   private replaceTokens(jwt: LoginResponse): void {
@@ -90,10 +125,11 @@ export class AuthService implements OnDestroy {
   }
 
   private userId(token: string | null): number | undefined {
-    return this.decode(token)?.id;
+    return this.oidc ? this.profile.value?.id : this.decode(token)?.id;
   }
 
   private valid(token: string): boolean {
+    if (this.oidc) return this.oidc.valid();
     const exp = this.decode(token)?.exp;
     return !!exp && exp * 1000 > Date.now();
   }

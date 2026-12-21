@@ -10,6 +10,12 @@
     width: 100%;
     max-width: 400px; // Ограничение ширины формы
     padding: 16px; // Внутренний отступ
+
+    &.oidc {
+      gap: 12px;
+      text-align: center;
+      padding: 28px;
+    }
   
     mat-tab-group {
       width: 100%;
