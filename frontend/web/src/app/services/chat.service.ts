@@ -36,7 +36,9 @@ export class ChatService {
 
   addChat(newChat: ChatDTO): void {
     const currentChats = this.chatsSubject.getValue();
-    this.chatsSubject.next([newChat, ...currentChats]); 
+    if (!currentChats.some(chat => chat.id === newChat.id)) {
+      this.chatsSubject.next([newChat, ...currentChats]);
+    }
   }
 
   deleteChat(chatId: number): void {
@@ -51,19 +53,18 @@ export class ChatService {
 
   private subscribeToMessages() {
     this.wsService.getMessages().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(message => {
-      const currentChats = this.chatsSubject.getValue();
-      const chatExists = currentChats.some(chat => chat.id === message.chatId);
-  
-      if (!chatExists) {
-        this.loadChat(message.chatId).subscribe({
-          next: (chat) => {
-            this.addChat(chat);
-          }
-        });
-      }
-
+      this.loadMissingChat(message.chatId);
       this.updateUnreadCount(message.chatId);
     });
+    this.wsService.events$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(event => {
+      if (event.type === 'message.created') this.loadMissingChat(event.chatId);
+    });
+  }
+
+  private loadMissingChat(chatId: number) {
+    if (!this.chatsSubject.value.some(chat => chat.id === chatId)) {
+      this.loadChat(chatId).subscribe(chat => this.addChat(chat));
+    }
   }
 
   private updateUnreadCount(chatId: number) {

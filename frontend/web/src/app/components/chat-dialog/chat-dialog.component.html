@@ -58,7 +58,7 @@
       (keyup.enter)="sendMessage()" 
       placeholder="Type a message">
       <mat-hint align="start" [ngClass]="{ 'error-hint': showErrorHint }">{{newMessage.length || 0}} / 10000</mat-hint>
-      <button mat-icon-button matSuffix (click)="sendMessage()">
+      <button mat-icon-button matSuffix [disabled]="sending" (click)="sendMessage()">
         <mat-icon>send</mat-icon>
       </button>
     </mat-form-field>

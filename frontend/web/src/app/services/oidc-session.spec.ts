@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { fakeAsync, flushMicrotasks, TestBed } from '@angular/core/testing';
+import { fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import Keycloak from 'keycloak-js';
@@ -8,6 +8,7 @@ import { appConfig } from '../app.config';
 import { AuthGuard } from '../guard/auth.guard';
 import { AuthService } from './auth.service';
 import { OidcSession } from './oidc-session';
+import { WebSocketService } from './WebSocket.service';
 
 describe('Keycloak session', () => {
   let client: jasmine.SpyObj<Keycloak>;
@@ -17,7 +18,7 @@ describe('Keycloak session', () => {
   let navigate: jasmine.Spy;
 
   beforeEach(() => {
-    client = jasmine.createSpyObj('Keycloak', ['updateToken', 'logout', 'clearToken']);
+    client = jasmine.createSpyObj('Keycloak', ['updateToken', 'logout', 'clearToken', 'isTokenExpired']);
     const now = Math.floor(Date.now() / 1000);
     Object.assign(client, { token: 'first', tokenParsed: { iat: now, exp: now + 300 } });
     client.updateToken.and.resolveTo(false);
@@ -71,6 +72,34 @@ describe('Keycloak session', () => {
     expect(auth.getAccessToken()).toBeNull();
     expect(navigate).toHaveBeenCalledTimes(1);
     mock.expectNone('/api/chats');
+  }));
+
+  it('accepts events after ready and cancels pending reconnect on logout', fakeAsync(() => {
+    client.isTokenExpired.and.returnValue(false);
+    const socket = { send: jasmine.createSpy(), close: jasmine.createSpy() } as unknown as WebSocket;
+    const connect = spyOn(window, 'WebSocket').and.returnValue(socket);
+    auth.ensureProfile().subscribe();
+    flushMicrotasks();
+    mock.expectOne('/api/users/me').flush({ id: 17 });
+    const ws = TestBed.inject(WebSocketService);
+    const received = jasmine.createSpy();
+    ws.events$.subscribe(received);
+    ws.connect(17);
+    flushMicrotasks();
+    expect(connect).toHaveBeenCalledOnceWith('wss://' + location.host + '/ws/events');
+    socket.onopen!(new Event('open'));
+    expect(socket.send).toHaveBeenCalledOnceWith(JSON.stringify({type: 'auth', protocol: 1, token: 'first'}));
+    const frame = (data: object) => socket.onmessage!(new MessageEvent('message', { data: JSON.stringify(data) }));
+    frame({type: 'resync_required'});
+    frame({type: 'ready', protocol: 1});
+    frame({type: 'resync_required'});
+    socket.onclose!(new CloseEvent('close', {code: 1013}));
+    frame({type: 'ready', protocol: 1});
+    expect(received.calls.allArgs()).toEqual([[{type: 'ready'}], [{type: 'resync_required'}]]);
+    auth.logout();
+    tick(10000);
+    expect(connect).toHaveBeenCalledTimes(1);
+    ws.disconnect();
   }));
 
   it('ignores a stale 401 but closes the session on a current Chat rejection', fakeAsync(() => {

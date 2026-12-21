@@ -50,7 +50,7 @@ describe('Chat HTTP errors', () => {
         { provide: MAT_DIALOG_DATA, useValue: { chat: { id: 7 }, users: [] } },
         { provide: MatDialogRef, useValue: {} },
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(true) }) } },
-        { provide: WebSocketService, useValue: { getMessages: () => EMPTY, disconnect() {}, connect() {} } }
+        { provide: WebSocketService, useValue: { getMessages: () => EMPTY, events$: EMPTY, disconnect() {}, connect() {} } }
       ]
     });
     http = TestBed.inject(HttpClient);
