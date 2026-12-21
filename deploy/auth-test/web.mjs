@@ -1,25 +1,57 @@
 import assert from 'node:assert/strict';
 
 const origin = 'https://chat.localhost:8443';
+const eventsUrl = 'wss://chat.localhost:8443/ws/events';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const login = page => button(page, 'Войти через Keycloak').waitFor();
 const api = (page, path, method = 'GET') => page.waitForResponse(r =>
   r.url() === origin + '/api/' + path && r.request().method() === method && r.status() === 200);
 
 async function subscription(page) {
-  const socket = await page.waitForEvent('websocket', ws => ws.url().startsWith('wss://chat.localhost:8443/ws/'));
-  await socket.waitForEvent('framesent', frame => frame.payload.includes('SUBSCRIBE'));
+  const socket = await page.waitForEvent('websocket', ws => ws.url() === eventsUrl);
+  const [sent, received] = await Promise.all([
+    socket.waitForEvent('framesent'), socket.waitForEvent('framereceived')
+  ]);
+  const auth = JSON.parse(sent.payload);
+  assert.ok(auth.type === 'auth' && auth.protocol === 1 && auth.token);
+  assert.deepEqual(JSON.parse(received.payload), {type: 'ready', protocol: 1});
   return socket;
+}
+
+async function createDialog(page, name) {
+  await button(page, 'Начать диалог').click();
+  // Let the initial ten suggestions load before filtering on a reused cluster.
+  await page.locator('.user-item').first().waitFor();
+  await page.getByPlaceholder('Поиск по нику').fill(name);
+  await page.locator('.user-item').getByText(name, { exact: true }).click();
+  const [created] = await Promise.all([api(page, 'chats', 'POST'), button(page, 'Создать').click()]);
+  return created.json();
 }
 
 export async function checkWeb(a, b, { username, submitRegistration, signIn, config, step }) {
   let unsafe = false;
+  let recipient, hold;
+  await b.routeWebSocket(eventsUrl, async route => {
+    if (hold) await hold.promise;
+    recipient = route.connectToServer();
+  });
   const tokenUrl = /[?#&](?:access_token|refresh_token|id_token|id_token_hint|token)=/i;
   async function enter(page, name) {
     step('Angular login');
+    let current;
+    page.on('websocket', socket => {
+      if (socket.url() !== eventsUrl || (current && !current.isClosed())) unsafe = true;
+      current = socket;
+      // Only the initial auth frame is allowed on the client side.
+      let sent = false;
+      socket.on('framesent', () => {
+        if (sent) unsafe = true;
+        sent = true;
+      });
+    });
     page.on('framenavigated', frame => { if (tokenUrl.test(frame.url())) unsafe = true; });
     page.on('request', request => {
-      if (tokenUrl.test(request.url()) ||
+      if (tokenUrl.test(request.url()) || request.url().startsWith(origin + '/ws/') ||
           (request.headers().authorization && !request.url().startsWith(origin + '/api/'))) unsafe = true;
     });
     await page.clock.install();
@@ -44,13 +76,7 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
     assert.ok((await account.getAttribute('href')).startsWith(config.issuer + '/account?'));
     await button(page, 'Закрыть').click();
     step('SELF via Angular');
-    await button(page, 'Начать диалог').click();
-    // Let the initial ten suggestions load before filtering on a reused cluster.
-    await page.locator('.user-item').first().waitFor();
-    await page.getByPlaceholder('Поиск по нику').fill(name);
-    await page.locator('.user-item').getByText(name, { exact: true }).click();
-    const [created] = await Promise.all([api(page, 'chats', 'POST'), button(page, 'Создать').click()]);
-    const chat = await created.json();
+    const chat = await createDialog(page, name);
     assert.equal(chat.type, 'SELF');
     await page.locator('.chat-name', { hasText: name }).waitFor();
     return { page, user, chat, socket, tokens };
@@ -89,7 +115,7 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   assert.notEqual(first.user.id, other.user.id);
   assert.notEqual(first.chat.id, other.chat.id);
   await refresh(first);
-  console.log('PASS Angular HTTPS, two profiles, SELF, token refresh and STOMP rotation');
+  console.log('PASS Angular HTTPS, two profiles, SELF, token refresh and WSS rotation');
 
   step('Angular logout');
   await button(a, 'Выйти').click();
@@ -120,6 +146,71 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
   assert.equal(await a.locator('.chat-name').innerText(), first.chat.name);
   assert.ok(!unsafe);
   console.log('PASS logout POST, socket closed, protected route, invalid_grant, other session active, password login, no tokens in URLs');
+
+  step('PRIVATE via Angular');
+  const chat = await createDialog(a, other.user.username);
+  assert.equal(chat.type, 'PRIVATE');
+  const path = 'messages/chat/' + chat.id;
+  const url = origin + '/api/' + path;
+  const latest = page => page.waitForResponse(r => r.url().split('?')[0] === url &&
+    !new URL(r.url()).searchParams.has('localDateTime') && r.request().method() === 'GET' && r.ok());
+  for (const page of [a, b]) {
+    const [initial] = await Promise.all([latest(page), page.goto(origin + '/#/chat/' + chat.id)]);
+    assert.deepEqual(await initial.json(), []);
+  }
+  let posts = 0;
+  a.on('request', r => { if (r.url() === url && r.method() === 'POST') posts++; });
+  const created = socket => socket.waitForEvent('framereceived', frame => {
+    const event = JSON.parse(frame.payload);
+    return event.type === 'message.created' && event.chatId === chat.id;
+  });
+  const input = a.getByPlaceholder('Type a message');
+  async function send(content) {
+    await input.fill(content);
+    const [post, event] = await Promise.all([api(a, path, 'POST'), created(active), input.press('Enter')]);
+    assert.deepEqual(post.request().postDataJSON(), {content});
+    const saved = await post.json();
+    assert.equal(saved.senderId, first.user.id);
+    assert.equal(saved.id, JSON.parse(event.payload).messageId);
+    assert.equal(await input.inputValue(), '');
+    return saved;
+  }
+  async function rows(page, messages) {
+    await page.getByText(messages[0].content, {exact: true}).waitFor();
+    assert.deepEqual(await page.locator('.message-text').allTextContents(), messages.map(m => m.content));
+  }
+
+  step('single POST, notification and history in both browsers');
+  const [notification, loaded, sent] = await Promise.all([
+    created(other.socket), latest(b), send('first ' + username)
+  ]);
+  const event = JSON.parse(notification.payload);
+  assert.equal(event.messageId, sent.id);
+  assert.ok(!('content' in event));
+  assert.deepEqual(await loaded.json(), [sent]);
+  await Promise.all([rows(a, [sent]), rows(b, [sent])]);
+  // The recipient only had SELF in the sidebar before the first notification.
+  await b.locator('.chat-name').nth(1).waitFor();
+  assert.equal(await b.locator('.chat-name').count(), 2);
+  assert.equal(posts, 1);
+  assert.ok(!unsafe);
+  console.log('PASS PRIVATE', chat.id, 'single POST', sent.id, 'WSS without text, one row per browser, no STOMP');
+
+  step('miss a publication with recipient WSS disconnected');
+  hold = Promise.withResolvers();
+  await Promise.all([other.socket.waitForEvent('close'), recipient.close()]);
+  const missed = await send('missed ' + username);
+  await rows(a, [missed, sent]);
+  await rows(b, [sent]);
+  step('recover current dialog on ready');
+  const recovered = Promise.all([subscription(b), latest(b)]);
+  hold.resolve();
+  const [, snapshot] = await recovered;
+  assert.deepEqual(await snapshot.json(), [missed, sent]);
+  await rows(b, [missed, sent]);
+  assert.equal(posts, 2);
+  assert.ok(!unsafe);
+  console.log('PASS WSS reconnect, ready and GET restored', missed.id, 'without reload or duplicate');
 
   step('expired session with open profile');
   await a.locator('.profile-wrapper button').click();

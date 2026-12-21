@@ -4,7 +4,7 @@
 
 По умолчанию Chat работает как Resource Server Keycloak. В Compose, local и test явно включён `legacy-auth`. Для [стенда OIDC](../operations/local.md#изолированный-chat-с-keycloak) нужны отдельные базы Chat и Keycloak. Ошибка проверки JWKS не включает прежний вход.
 
-Оба транспорта используют [TokenVerifier](../../backend/chat/src/main/java/com/ssau/chat/security/TokenVerifier.java). В [ChatPrincipal](../../backend/chat/src/main/java/com/ssau/chat/security/ChatPrincipal.java) входят внутренний ID, неизменяемые права и срок действия. Имя principal — десятичная запись ID. Прикладные сервисы получают ID и при необходимости право администратора. Пароль, сущность JPA и JWT в principal не сохраняются.
+В Chat обработчики HTTP и STOMP используют [TokenVerifier](../../backend/chat/src/main/java/com/ssau/chat/security/TokenVerifier.java). В [ChatPrincipal](../../backend/chat/src/main/java/com/ssau/chat/security/ChatPrincipal.java) входят внутренний ID, неизменяемые права и срок действия. Имя principal — десятичная запись ID. Прикладные сервисы получают ID и при необходимости право администратора. Пароль, сущность JPA и JWT в principal не сохраняются.
 
 В [режиме Keycloak](../../backend/chat/src/main/java/com/ssau/chat/security/KeycloakSecurity.java) нужны RS256, точный issuer, аудитория `chat-api`, `azp=chat-web`, `typ=Bearer`, `sub`, `iat` и `exp`. Для времени выпуска допускается опережение на две секунды. Срок и `nbf` проверяются без допуска. В `realm_access.roles` обязательна `chat-user`, дополнительная `chat-admin` даёт ADMIN. Новые права видны по новому access token.
 
@@ -14,7 +14,7 @@
 
 В `PROFILE=oidc` [чарт](../../deploy/chart/templates/web-config.yaml) передаёт приложению публичный issuer и HTTPS origin. [При запуске](../../frontend/web/src/main.ts) браузер переходит на этот origin и до инициализации маршрутов обрабатывает возврат из Keycloak. Код авторизации приходит во фрагменте адреса. [Адаптер](../../frontend/web/src/app/services/oidc-session.ts) проверяет состояние входа, обменивает код с PKCE S256 и восстанавливает маршрут открытого чата. При перезагрузке `check-sso` проверяет сессию Keycloak. Вход и регистрацию обслуживает Keycloak, из профиля доступна Account Console.
 
-[Защита маршрута](../../frontend/web/src/app/guard/auth.guard.ts) открывает чаты после получения внутреннего ID от `GET /api/users/me`. При временной ошибке доступны повтор и выход. Токены хранятся только в памяти. [Перехватчик](../../frontend/web/src/app/services/AuthInterceptor.ts) проверяет срок перед запросами к API Chat. Таймер заранее обновляет токен и [переподключает STOMP](../../frontend/web/src/app/services/WebSocket.service.ts) даже без запросов. Для Chat и Delivery предусмотрен один access token с двумя аудиториями.
+[Защита маршрута](../../frontend/web/src/app/guard/auth.guard.ts) открывает чаты после получения внутреннего ID от `GET /api/users/me`. При временной ошибке доступны повтор и выход. Токены хранятся только в памяти. [Перехватчик](../../frontend/web/src/app/services/AuthInterceptor.ts) проверяет срок перед запросами к API Chat. Для Chat и Delivery используется один access token с двумя аудиториями. Таймер заранее обновляет токен. [Клиент WSS](../../frontend/web/src/app/services/WebSocket.service.ts) закрывает прежнее соединение и передаёт новый токен в первом кадре `auth` на `/ws/events`. При выходе или отказе refresh клиент отменяет переподключение.
 
 При выходе Angular закрывает сокет и сбрасывает профиль. Адаптер завершает сессию Keycloak через POST, передавая `id_token_hint` в теле. При отказе refresh клиент завершает локальную сессию. Запоздалый ответ не восстанавливает доступ. Выданный access token может оставаться действительным до `exp`.
 
@@ -55,7 +55,7 @@
 
 ## План
 
-[WEB-01](../backlog/web/WEB-01.md) переведёт клиент OIDC с STOMP на HTTP и WSS Delivery. Управление устройствами и принудительный отзыв сессии по `sid` отложены до завершения демо.
+Управление устройствами и принудительный отзыв сессии по `sid` отложены до завершения демо.
 
 ### После демо
 
