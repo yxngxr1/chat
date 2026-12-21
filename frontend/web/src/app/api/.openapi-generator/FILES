@@ -28,6 +28,9 @@ model/messageDTO.ts
 model/messageUpdateRequest.ts
 model/models.ts
 model/notFound.ts
+model/participant.ts
+model/readAck.ts
+model/receipts.ts
 model/userCreateRequest.ts
 model/userDTO.ts
 model/userUpdateRequest.ts

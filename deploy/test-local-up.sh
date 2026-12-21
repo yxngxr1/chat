@@ -49,4 +49,7 @@ check deny v2 present 2 running
 check deny v2 present 1 none
 check deny v2 present 0 terminating
 check allow v2 present 0 none
-check allow v3 present 2 running
+check deny v3 present 2 running
+check deny v3 present 0 terminating
+check allow v3 present 0 none
+check allow v4 present 2 running

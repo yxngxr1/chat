@@ -16,6 +16,7 @@ public class MessageMapper {
 
         return MessageDTO.builder()
                 .id(messageEntity.getId())
+                .createdPosition(messageEntity.getCreatedPosition())
                 .chatId(messageEntity.getChat().getId())
                 .senderId(messageEntity.getSender().getId())
                 .content(messageEntity.getContent())

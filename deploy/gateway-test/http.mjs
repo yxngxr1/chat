@@ -15,11 +15,11 @@ export function gateway(directory, withKeycloak = false) {
   };
   const keycloak = withKeycloak ? { ...tls, ca: readFileSync(directory + '/auth.crt') } : undefined;
 
-  async function http(path, status, { base = origin, token, body, headers = {} } = {}) {
+  async function http(path, status, { base = origin, token, body, method = body ? 'POST' : 'GET', headers = {} } = {}) {
     const options = base === auth ? keycloak : tls;
     const req = request(base + path, {
       ...options,
-      method: body ? 'POST' : 'GET',
+      method,
       headers: {
         ...headers,
         ...(token && { Authorization: 'Bearer ' + token }),

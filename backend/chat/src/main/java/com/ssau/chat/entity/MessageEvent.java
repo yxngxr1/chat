@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /** Capture values before the managed entity changes again or is removed. */
 public record MessageEvent(Notification notification, Instant recordedAt, Snapshot snapshot) {
-    public record Notification(String type, UUID eventId, long chatId, long messageId, long position, long version) {}
+    public record Notification(String type, UUID eventId, long chatId, long messageId, long position, long version) implements OutboxNotification {}
 
     public record Snapshot(long userId, String content, Instant sentAt, Instant updatedAt, long createdPosition) {}
 

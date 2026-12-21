@@ -24,7 +24,8 @@
         "senderId": 1,
         "content": "Привет",
         "sentAt": "2026-12-13T10:03:00.123456",
-        "updateAt": null
+        "updateAt": null,
+        "createdPosition": 121
       }
     ],
     "authentication_required": [
@@ -40,6 +41,11 @@
         "title": "Требуется вход",
         "status": 403,
         "code": "authentication_required"
+      }
+    ],
+    "ReadAck": [
+      {
+        "position": 123
       }
     ]
   },
@@ -93,11 +99,6 @@
     "DeliveryAck": [
       {
         "messageId": 42
-      }
-    ],
-    "ReadAck": [
-      {
-        "position": 123
       }
     ],
     "MessageConflict": [

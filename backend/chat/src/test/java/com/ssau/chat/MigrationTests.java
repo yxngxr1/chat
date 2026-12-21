@@ -122,12 +122,13 @@ class MigrationTests extends PostgresTest {
             sql.execute("DROP TABLE message_outbox");
         }
 
-        String history = "SELECT version,checksum FROM flyway_schema_history WHERE success AND version IN ('1','2','3') ORDER BY version";
+        String history = "SELECT version,checksum FROM flyway_schema_history WHERE success AND version IN ('1','2','3','4') ORDER BY version";
         List<Map<String, Object>> checksums;
         try (var first = start(schema)) {
             var db = first.getBean(JdbcTemplate.class);
             checksums = db.queryForList(history);
-            assertThat(checksums).hasSize(3);
+            assertThat(checksums).hasSize(4);
+            assertThat(db.queryForList("SELECT read_position FROM chat_user", Long.class)).containsOnly(0L);
             assertThat(checksums.getFirst()).containsEntry("checksum", v1);
             assertThat(db.queryForList("SELECT last_position FROM chat ORDER BY id", Long.class)).containsExactly(3L, 1L, 0L);
             assertThat(db.queryForList("SELECT created_position FROM message ORDER BY id", Long.class))
@@ -146,10 +147,13 @@ class MigrationTests extends PostgresTest {
             service.updateMessage(1L, 1L, edit, owner.getId());
             service.sendMessage(1L, "new", owner.getId());
             service.sendMessage(3L, "first", owner.getId());
+            first.getBean(com.ssau.chat.service.ReadService.class).markRead(1L, 1L, owner.getId());
         }
         try (var restart = start(schema)) {
             var db = restart.getBean(JdbcTemplate.class);
             assertThat(db.queryForList(history)).isEqualTo(checksums);
+            assertThat(restart.getBean(com.ssau.chat.service.ReadService.class).receipts(1L, 1L).readPosition()).isEqualTo(2);
+            assertThat(db.queryForObject("SELECT count(*) FROM message_outbox WHERE type='read'", Integer.class)).isOne();
             assertThat(db.queryForList("SELECT last_position FROM chat ORDER BY id", Long.class)).containsExactly(5L, 1L, 1L);
             assertThat(db.queryForList("""
                     SELECT concat(chat_id, '/', position, '/', version, '/', created_position)

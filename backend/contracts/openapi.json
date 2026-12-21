@@ -344,6 +344,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "createdPosition": {
+            "description": "Неизменная позиция создания сообщения в чате",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "chatId": {
             "description": "Идентификатор чата, в котором находится сообщение",
             "example": 1,
@@ -382,6 +388,7 @@
         "required": [
           "chatId",
           "content",
+          "createdPosition",
           "id",
           "senderId",
           "sentAt",
@@ -403,6 +410,63 @@
         },
         "required": [
           "content"
+        ],
+        "type": "object"
+      },
+      "Participant": {
+        "properties": {
+          "userId": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "readPosition": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "readPosition",
+          "userId"
+        ],
+        "type": "object"
+      },
+      "ReadAck": {
+        "properties": {
+          "messageId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messageId"
+        ],
+        "type": "object"
+      },
+      "Receipts": {
+        "properties": {
+          "readPosition": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "participants",
+          "readPosition",
+          "unreadCount"
         ],
         "type": "object"
       },
@@ -1516,6 +1580,110 @@
           }
         ],
         "summary": "Обновление сообщения",
+        "tags": [
+          "Сообщения"
+        ]
+      }
+    },
+    "/api/messages/chat/{chatId}/read": {
+      "put": {
+        "operationId": "markRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Отметить просмотренное сообщение",
+        "tags": [
+          "Сообщения"
+        ]
+      }
+    },
+    "/api/messages/chat/{chatId}/receipts": {
+      "get": {
+        "operationId": "receipts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/authentication_required"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_denied"
+          },
+          "500": {
+            "$ref": "#/components/responses/internal_error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Получить состояние прочтения участников чата",
         "tags": [
           "Сообщения"
         ]

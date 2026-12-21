@@ -39,6 +39,10 @@ done
 
 [Изолированный прогон](../../deploy/auth-test/upgrade.mjs) использует два процесса прежнего Chat и временный PostgreSQL. Из корня подготовьте `build/auth02-v2`, распакуйте в него `git archive 4a1926d backend/chat`, выполните `sh build/auth02-v2/backend/chat/gradlew -p build/auth02-v2/backend/chat bootJar`, соберите текущий bootJar и выполните `node deploy/auth-test/upgrade.mjs`. Понадобятся JDK 21, Docker, Node.js 22.13+ и зависимости `deploy/auth-test`.
 
+### Переход на V4 и откат
+
+Перед V4 остановите Chat вместе с издателем и сохраните проверенную копию V3. Старые версии не поддерживают события `read` в outbox. После начала записи прочтений сохраняйте текущую БД и используйте сборку, совместимую с V4. Возврат копии V3 потеряет новые отметки и сообщения. Откат Helm не откатывает миграцию.
+
 ### Проверка контрактов
 
 Из корня репозитория нужны Git, Make, curl, JDK 21, Docker, Node.js 22 и npm. При первом запуске потребуются Maven Central, npm и образы Testcontainers и PostgreSQL 17.9. Локальные `.env`, уже запущенная БД и свободный порт 8080 не требуются. [Тест экспорта](../../backend/chat/src/test/java/com/ssau/chat/OpenApiExportTest.java) запускает Spring без `dev`, обращается к Springdoc через MockMvc и использует отдельный контейнер БД.

@@ -96,6 +96,11 @@ class OpenApiExportTest extends PostgresTest {
         assertThat(edited.required("updateAt").isTextual()).isTrue();
         samples.set("updateMessage", edited);
 
+        mvc.perform(put(path + "/read", chatId).with(auth).contentType(APPLICATION_JSON)
+                .content("{\"messageId\":" + sent.required("id").asLong() + "}"))
+                .andExpect(status().isNoContent());
+        samples.set("receipts", request(get(path + "/receipts", chatId).with(auth)));
+
         var errors = samples.putArray("errors");
         sampleError(errors, "sendMessage", post(path, chatId).with(auth).content("{}"), 400, "invalid_request");
         sampleError(errors, "getMe", get("/api/users/me"), 401, "authentication_required");

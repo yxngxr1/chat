@@ -212,6 +212,6 @@ for (const [name, message] of Object.entries(channel.messages)) {
   }
   for (const data of invalid.events[name] ?? []) verify(name, validate, data, false);
 }
-checkRecovery(calls, frames, liveCalls.updateMessage[0].responses[200]);
+checkRecovery(calls, frames, liveCalls.updateMessage[0].responses[200], liveCalls);
 console.log(`AsyncAPI ${document.version()}: ${Object.values(frames).flat().length} frames. Recovery OK.`);
 console.log(`Schema assertions: ${positive} positive, ${negative} negative`);

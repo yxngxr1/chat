@@ -135,7 +135,7 @@ class IdentityTests extends PostgresTest {
         var paths = ok(get("/v3/api-docs"), jwt).required("paths");
         int operations = 0;
         for (JsonNode resource : paths) operations += resource.size();
-        assertThat(operations).isEqualTo(21);
+        assertThat(operations).isEqualTo(23);
         assertThat(paths.has("/api/auth/access_token") || paths.has("/api/auth/refresh_token")).isFalse();
         assertThat(paths.required("/api/users").has("post") || paths.required("/api/users").has("put")).isFalse();
         for (var request : List.of(post("/api/auth/access_token"), post("/api/auth/refresh_token"),

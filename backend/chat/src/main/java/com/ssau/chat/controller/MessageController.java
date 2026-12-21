@@ -3,6 +3,8 @@ package com.ssau.chat.controller;
 import com.ssau.chat.dto.Message.*;
 import com.ssau.chat.security.ChatPrincipal;
 import com.ssau.chat.service.MessageService;
+import com.ssau.chat.service.ReadService;
+import org.springframework.http.HttpStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -29,6 +31,22 @@ import static com.ssau.chat.dto.ApiFormats.UTC_DATE_TIME;
 public class MessageController {
 
     private final MessageService messageService;
+    private final ReadService readService;
+
+    @Operation(summary = "Отметить просмотренное сообщение")
+    @PutMapping("/chat/{chatId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markRead(@PathVariable Long chatId, @Valid @RequestBody ReadAck request,
+                         @AuthenticationPrincipal ChatPrincipal actor) {
+        readService.markRead(chatId, request.messageId(), actor.id());
+    }
+
+    @Operation(summary = "Получить состояние прочтения участников чата")
+    @GetMapping("/chat/{chatId}/receipts")
+    public Receipts receipts(@PathVariable Long chatId, @AuthenticationPrincipal ChatPrincipal actor) {
+        return readService.receipts(chatId, actor.id());
+    }
+
 
     @Operation(summary = "Отправка сообщения", description = "Отправляет новое сообщение в чат")
     @PostMapping("/chat/{chatId}")
