@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, NgZone, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { MatListModule } from '@angular/material/list';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,7 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { BehaviorSubject, finalize, forkJoin, of, Subscription } from 'rxjs';
+import { BehaviorSubject, finalize, forkJoin, fromEvent, merge, of, Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { ConfirmationDialogComponent } from '../confirmation-dialog/confirmation-dialog.component';
 import { MatDialog } from '@angular/material/dialog';
@@ -46,8 +46,10 @@ const pageSize = 100;
   templateUrl: './chat-dialog.component.html',
   styleUrl: './chat-dialog.component.scss'
 })
-export class ChatDialogComponent implements OnInit {
+export class ChatDialogComponent implements OnInit, AfterViewInit {
   @ViewChild(MatMenuTrigger) messageMenu!: MatMenuTrigger;
+  @ViewChild('messageViewport') private messageViewport?: ElementRef<HTMLElement>;
+  @ViewChildren('messageRow', {read: ElementRef}) private messageRows!: QueryList<ElementRef<HTMLElement>>;
 
   chatId: number | null = null;
   chat: ChatDTO | null = null;
@@ -59,6 +61,11 @@ export class ChatDialogComponent implements OnInit {
   private latest?: Subscription;
   private older?: Subscription;
   private before?: string;
+  private receiptRequest?: Subscription;
+  private readObserver?: IntersectionObserver;
+  private readPosition = 0;
+  private participantPositions = new Map<number, number>();
+  private markingRead = false;
   sending = false;
   loading = false;
   hasMore = false;
@@ -76,12 +83,14 @@ export class ChatDialogComponent implements OnInit {
     private wsService: WebSocketService,
     private chatService: ChatService,
     private messageService: MessageService,
+    private zone: NgZone,
   ) {}
 
   ngOnInit() {
     this.curId = this.authService.getUserId();
     this.subscriptions.add(this.route.paramMap.subscribe(params => {
       this.chatRequests.unsubscribe();
+      this.resetReading();
       this.chatRequests = new Subscription();
       this.chat = null;
       this.users = null;
@@ -105,13 +114,19 @@ export class ChatDialogComponent implements OnInit {
           this.chat = chatInfo;
           this.users = users;
           this.usersMap = new Map(users.map(user => [user.id, user]));
+          this.loadReceipts();
+          this.markVisibleRead();
         },
         error: () => console.error('Не удалось загрузить чат')
       }));
       if (this.authService.oidc) {
         this.chatRequests.add(this.wsService.events$.subscribe(event => {
           if ('chatId' in event && event.chatId !== this.chatId) return;
-          this.loadLatest();
+          if (event.type !== 'read') this.loadLatest();
+          if (event.type === 'read' || event.type === 'ready' || event.type === 'resync_required') {
+            this.loadReceipts();
+            if (event.type !== 'read') this.markVisibleRead();
+          }
         }));
         this.loadLatest();
       } else {
@@ -124,6 +139,7 @@ export class ChatDialogComponent implements OnInit {
       this.subscriptions.add(this.authService.isAuthenticated$.subscribe(active => {
         if (!active) {
           this.chatRequests.unsubscribe();
+          this.resetReading();
           this.newMessage = '';
           this.messages$.next([]);
         }
@@ -131,6 +147,90 @@ export class ChatDialogComponent implements OnInit {
       return;
     }
     this.subscriptions.add(this.messageService.newMessage$.subscribe(message => this.prepend(message)));
+  }
+
+  get readEnabled(): boolean {
+    return !!this.authService.oidc && this.chat?.type === 'PRIVATE' && !this.chatRequests.closed;
+  }
+
+  isRead(message: MessageDTO): boolean {
+    return message.createdPosition > 0 && [...this.participantPositions].some(
+      ([userId, position]) => userId !== this.curId && position >= message.createdPosition);
+  }
+
+  trackMessage(_index: number, message: MessageDTO): number { return message.id; }
+
+  ngAfterViewInit() {
+    if (!this.authService.oidc) return;
+    this.subscriptions.add(this.messageRows.changes.subscribe(() => this.observeMessages()));
+    this.subscriptions.add(merge(fromEvent(document, 'visibilitychange'), fromEvent(window, 'focus'))
+      .subscribe(() => this.markVisibleRead()));
+    this.observeMessages();
+  }
+
+  private observeMessages() {
+    this.readObserver?.disconnect();
+    const root = this.messageViewport?.nativeElement;
+    if (!root || this.chatRequests.closed) return;
+    const observer = new IntersectionObserver(() => {
+      if (this.readObserver === observer) this.zone.run(() => this.markVisibleRead());
+    }, {root, threshold: [0, 0.01]});
+    this.readObserver = observer;
+    this.messageRows.forEach(row => observer.observe(row.nativeElement));
+  }
+
+  private resetReading() {
+    this.readObserver?.disconnect();
+    this.readObserver = undefined;
+    this.readPosition = 0;
+    this.participantPositions.clear();
+    this.markingRead = false;
+  }
+
+  private loadReceipts() {
+    if (!this.readEnabled || this.chatId === null) return;
+    this.receiptRequest?.unsubscribe();
+    this.receiptRequest = this.api.apiService.receipts(this.chatId).subscribe({
+      next: receipts => {
+        this.readPosition = Math.max(this.readPosition, receipts.readPosition);
+        this.participantPositions = new Map(receipts.participants.map(participant => [
+          participant.userId, Math.max(participant.readPosition, this.participantPositions.get(participant.userId) ?? 0)
+        ]));
+        this.markVisibleRead();
+      },
+      error: () => { /* Keep known positions; retry on the next read or reconnect. */ }
+    });
+    this.chatRequests.add(this.receiptRequest);
+  }
+
+  private markVisibleRead() {
+    if (!this.readEnabled || this.chatId === null || this.curId === null || this.markingRead
+        || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    const viewport = this.messageViewport?.nativeElement.getBoundingClientRect();
+    if (!viewport) return;
+    // Recheck geometry instead of trusting an observer callback queued before a scroll or focus change.
+    const visible = new Set<number>();
+    this.messageRows?.forEach(({nativeElement: row}) => {
+      const rect = row.getBoundingClientRect();
+      if (Math.min(rect.bottom, viewport.bottom, window.innerHeight) > Math.max(rect.top, viewport.top, 0)
+          && Math.min(rect.right, viewport.right, window.innerWidth) > Math.max(rect.left, viewport.left, 0)) {
+        visible.add(Number(row.dataset['messageId']));
+      }
+    });
+    const candidate = this.messages$.value.filter(message => message.senderId !== this.curId
+      && message.chatId === this.chatId && message.createdPosition > this.readPosition && visible.has(message.id))
+      .reduce<MessageDTO | undefined>((latest, message) => !latest || message.createdPosition > latest.createdPosition
+        ? message : latest, undefined);
+    if (!candidate) return;
+    this.markingRead = true;
+    this.chatRequests.add(this.api.apiService.markRead(this.chatId, {messageId: candidate.id}).subscribe({
+        next: () => { this.readPosition = Math.max(this.readPosition, candidate.createdPosition); },
+        complete: () => {
+          this.markingRead = false;
+          this.markVisibleRead();
+        },
+        error: () => { this.markingRead = false; /* Retry on a later visibility or connection event. */ }
+      }));
   }
 
   private prepend(message: MessageDTO) {
@@ -168,6 +268,7 @@ export class ChatDialogComponent implements OnInit {
   ngOnDestroy() {
     this.subscriptions.unsubscribe();
     this.chatRequests.unsubscribe();
+    this.resetReading();
   }
 
   private appendPage(page: MessageDTO[]) {

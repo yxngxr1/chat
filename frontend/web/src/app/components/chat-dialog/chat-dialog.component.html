@@ -12,12 +12,12 @@
       <button *ngIf="chat?.type === 'GROUP'" mat-icon-button (click)="openAddPerson($event)"><mat-icon>person_add</mat-icon></button>
     </div>
   </div>
-  <div class="messages-container"
+  <div class="messages-container" #messageViewport
     ><!-- (click)="goToLink('https://xn--80aabtwbbuhbiqdxddn.xn--p1ai/')" -->
 
     <mat-list class="messages">
-      <mat-list-item class="message-item" 
-        *ngFor="let message of messages$ | async" 
+      <mat-list-item class="message-item" #messageRow [attr.data-message-id]="message.id"
+        *ngFor="let message of messages$ | async; trackBy: trackMessage"
         [ngClass]="{'right-aligned': message.senderId === curId}"
         [cdkContextMenuTriggerFor]="messageMenu"
         (contextmenu)="setCurrentMessage($event, message)"
@@ -29,6 +29,9 @@
             <span class="timestamp">{{ message.sentAt | date:'dd.MM.yyyy | HH:mm:ss' }}</span>
           </div>
           <span class="message-text">{{ message.content }}</span>
+          <span class="read-status" *ngIf="readEnabled && message.senderId === curId">
+            {{ isRead(message) ? 'Прочитано' : 'Отправлено' }}
+          </span>
         </div>
       </mat-list-item>
     </mat-list>

@@ -9,6 +9,7 @@ import { AuthService } from './auth.service';
 
 export type DeliveryEvent =
   | { type: 'ready' | 'resync_required' }
+  | { type: 'read', chatId: number }
   | { type: 'message.created' | 'message.updated' | 'message.deleted', chatId: number, messageId: number };
 
 @Injectable({ providedIn: 'root' })
@@ -91,6 +92,13 @@ export class WebSocketService {
         this.delivery.next({ type: 'ready' });
       } else if (ready && frame?.type === 'resync_required') {
         this.delivery.next({ type: 'resync_required' });
+      } else if (ready && frame?.type === 'read'
+          && Number.isSafeInteger(frame.chatId) && frame.chatId > 0
+          && Number.isSafeInteger(frame.readPosition) && frame.readPosition > 0
+          && typeof frame.eventId === 'string'
+          && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(frame.eventId)) {
+        // The frame has no reader ID. Only receipts can identify who has read.
+        this.delivery.next({ type: 'read', chatId: frame.chatId });
       } else if (ready && ['message.created', 'message.updated', 'message.deleted'].includes(frame?.type)
           && Number.isSafeInteger(frame.chatId) && frame.chatId > 0
           && Number.isSafeInteger(frame.messageId) && frame.messageId > 0) {
