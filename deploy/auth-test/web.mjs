@@ -45,6 +45,9 @@ export async function checkWeb(a, b, { username, submitRegistration, signIn, con
     await button(page, 'Закрыть').click();
     step('SELF via Angular');
     await button(page, 'Начать диалог').click();
+    // Let the initial ten suggestions load before filtering on a reused cluster.
+    await page.locator('.user-item').first().waitFor();
+    await page.getByPlaceholder('Поиск по нику').fill(name);
     await page.locator('.user-item').getByText(name, { exact: true }).click();
     const [created] = await Promise.all([api(page, 'chats', 'POST'), button(page, 'Создать').click()]);
     const chat = await created.json();
