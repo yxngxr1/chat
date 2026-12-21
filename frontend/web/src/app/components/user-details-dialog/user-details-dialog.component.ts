@@ -42,7 +42,7 @@ export class UserDetailsDialogComponent {
     public dialogRef: MatDialogRef<UserDetailsDialogComponent>,
     @Inject(MAT_DIALOG_DATA) public data: { user: UserDTO },
     private api: ApiService,
-    private authService: AuthService
+    readonly authService: AuthService
   ) {
     this.user = { ...data.user };
     this.original = authService.getAccessToken();
@@ -53,7 +53,7 @@ export class UserDetailsDialogComponent {
   }
 
   saveChanges() {
-    if (!this.isEditing || this.isSaving) return;
+    if (this.authService.oidc || !this.isEditing || this.isSaving) return;
     const token = this.original;
     const user = { ...this.user };
     if (!this.authService.matches(token, user.id)) {

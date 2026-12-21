@@ -11,6 +11,7 @@ fi
 oidc=$(helm template chat deploy/chart -f deploy/values-oidc.yaml)
 grep -Fq 'key: CHAT_KEYCLOAK_CLIENT_SECRET' <<< "$oidc"
 grep -Fq 'CHAT_KEYCLOAK_SERVER: "http://chat-keycloak:8080"' <<< "$oidc"
+grep -Fq 'window.chatOidc = { issuer: "https://auth.localhost:8443/realms/vtelegramme", origin: "https://chat.localhost:8443" };' <<< "$oidc"
 if grep -Eq 'JWT_SECRET_KEY|legacy-auth|CHAT_DEMO_' <<< "$oidc"; then exit 1; fi
 ruby deploy/check-gateway.rb chat default 1 <<< "$oidc"
 publisher=(-f deploy/values-test.yaml -f deploy/values-oidc.yaml)
@@ -30,6 +31,7 @@ for values in deploy/values-local.yaml deploy/values-test.yaml; do
     helm lint deploy/chart "${args[@]}"
     rendered=$(helm template chat deploy/chart "${args[@]}")
     grep -Fq 'SPRING_PROFILES_ACTIVE: "dev,legacy-auth"' <<< "$rendered"
+    if grep -Fq 'window.chatOidc' <<< "$rendered"; then exit 1; fi
     grep -Fq 'CHAT_CLIENT_ORIGINS: "http://localhost:8081,https://chat.localhost:8443"' <<< "$rendered"
     grep -Fq 'type: Recreate' <<< "$rendered"
     ruby deploy/check-gateway.rb chat "${profile%.yaml}" "$enabled" <<< "$rendered"
@@ -56,7 +58,9 @@ jq -e '
     .clientId == "chat-web" and .publicClient and (has("secret") | not) and
     .standardFlowEnabled and (.directAccessGrantsEnabled or .implicitFlowEnabled or .serviceAccountsEnabled | not) and
     .attributes["pkce.code.challenge.method"] == "S256" and
-    .redirectUris == ["http://localhost:8081/"] and .webOrigins == ["http://localhost:8081"] and
+    .webOrigins == ["http://localhost:8081","https://chat.localhost:8443"] and
+    .redirectUris == (.webOrigins | map(. + "/")) and
+    .attributes["post.logout.redirect.uris"] == (.redirectUris | join("##")) and
     (.optionalClientScopes | length == 0)
   )
 ' deploy/chart/vtelegramme-realm.json >/dev/null

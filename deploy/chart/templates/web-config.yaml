@@ -5,3 +5,6 @@ metadata:
 data:
   runtime-config.js: |
     window.chatApiUrl = {{ if .Values.web.apiOrigin }}{{ .Values.web.apiOrigin | toJson }}{{ else }}window.location.origin{{ end }};
+    {{- if not .Values.chat.legacyAuth }}
+    window.chatOidc = { issuer: {{ .Values.chat.issuer | toJson }}, origin: {{ .Values.delivery.origin | toJson }} };
+    {{- end }}

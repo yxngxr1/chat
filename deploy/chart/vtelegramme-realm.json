@@ -32,11 +32,11 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:8081/"],
-      "webOrigins": ["http://localhost:8081"],
+      "redirectUris": ["http://localhost:8081/", "https://chat.localhost:8443/"],
+      "webOrigins": ["http://localhost:8081", "https://chat.localhost:8443"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8081/"
+        "post.logout.redirect.uris": "http://localhost:8081/##https://chat.localhost:8443/"
       },
       "defaultClientScopes": ["basic", "profile", "email", "roles"],
       "optionalClientScopes": [],

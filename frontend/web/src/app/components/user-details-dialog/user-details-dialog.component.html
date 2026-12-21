@@ -1,7 +1,7 @@
 <div class="dialog-container">
     <div class="header">
         <h2 mat-dialog-title>Информация о пользователе
-            <button mat-icon-button (click)="toggleEditing()" class="edit-toggle">
+            <button *ngIf="!authService.oidc" mat-icon-button (click)="toggleEditing()" class="edit-toggle">
                 <mat-icon>{{ isEditing ? 'close' : 'edit' }}</mat-icon>
             </button>
         </h2>
@@ -24,6 +24,7 @@
                 [disabled]="!isEditing">
         </mat-form-field>
 
+        @if (!authService.oidc) {
         <mat-form-field appearance="outline">
             <mat-label>Описание</mat-label>
             <textarea
@@ -41,6 +42,7 @@
                 [disabled]="!isEditing">
         </mat-form-field>
 
+        }
         <p><strong>Аккаунт создан:</strong> {{ user.createdAt | date:'dd.MM.yyyy | HH:mm:ss' }}</p>
 
         <!-- <h3 class="title-chats">Мои чаты</h3>
@@ -58,6 +60,9 @@
     </mat-dialog-content>
 
     <mat-dialog-actions>
+        @if (authService.oidc; as oidc) {
+            <a mat-button [href]="oidc.accountUrl()">Изменить в Keycloak</a>
+        }
         <button mat-button color="primary" *ngIf="isEditing" (click)="saveChanges()">Сохранить</button>
         <button mat-button mat-dialog-close>Закрыть</button>
     </mat-dialog-actions>

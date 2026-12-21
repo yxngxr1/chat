@@ -2,6 +2,7 @@ import { httpError, localErrorOptions } from '../../services/http-errors';
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatInputModule } from '@angular/material/input';
@@ -16,6 +17,7 @@ import { ApiService } from '../../services/api.service';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     MatCardModule,
     MatTabsModule,
     MatInputModule,
@@ -32,7 +34,7 @@ export class LoginComponent {
   registrationError: string = '';
 
   constructor(
-    private authService: AuthService,
+    readonly authService: AuthService,
     private api: ApiService
   ) {}
 
