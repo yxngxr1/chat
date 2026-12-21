@@ -23,6 +23,8 @@ import { WebSocketService } from '../../services/WebSocket.service';
 import { ChatService } from '../../services/chat.service';
 import { MessageService } from '../../services/message.service';
 
+const pageSize = 100;
+
 @Component({
   selector: 'app-chat-dialog',
   standalone: true,
@@ -54,7 +56,10 @@ export class ChatDialogComponent implements OnInit {
   messages$ = new BehaviorSubject<MessageDTO[]>([]);
   private readonly subscriptions = new Subscription();
   private chatRequests = new Subscription();
+  private latest?: Subscription;
+  private older?: Subscription;
   private before?: string;
+  sending = false;
   loading = false;
   hasMore = false;
   selectedMessage: MessageDTO | null = null;
@@ -83,6 +88,8 @@ export class ChatDialogComponent implements OnInit {
       this.usersMap.clear();
       this.messages$.next([]);
       this.selectedMessage = null;
+      this.newMessage = '';
+      this.showErrorHint = false;
       this.before = undefined;
       this.hasMore = false;
 
@@ -90,29 +97,72 @@ export class ChatDialogComponent implements OnInit {
       this.chatId = id === null ? null : Number(id);
       if (this.chatId === null) return;
 
-      this.loading = true;
       this.chatRequests.add(forkJoin({
         chatInfo: this.api.apiService.getChatById(this.chatId),
-        messages: this.api.apiService.getMessagesBefore(this.chatId),
         users: this.loadUsers()
-      }).pipe(finalize(() => this.loading = false)).subscribe({
-        next: ({chatInfo, messages, users}) => {
+      }).subscribe({
+        next: ({chatInfo, users}) => {
           this.chat = chatInfo;
           this.users = users;
           this.usersMap = new Map(users.map(user => [user.id, user]));
-          this.appendPage(messages);
         },
         error: () => console.error('Не удалось загрузить чат')
       }));
-    }));
-
-    this.subscriptions.add(this.messageService.newMessage$.subscribe(message => {
-      if (message.chatId !== this.chatId) return;
-      const current = this.messages$.value;
-      if (!current.some(item => item.id === message.id)) {
-        this.messages$.next([message, ...current]);
+      if (this.authService.oidc) {
+        this.chatRequests.add(this.wsService.events$.subscribe(event => {
+          if ('chatId' in event && event.chatId !== this.chatId) return;
+          this.loadLatest();
+        }));
+        this.loadLatest();
+      } else {
+        this.hasMore = true;
+        this.loadMoreMessages();
       }
     }));
+
+    if (this.authService.oidc) {
+      this.subscriptions.add(this.authService.isAuthenticated$.subscribe(active => {
+        if (!active) {
+          this.chatRequests.unsubscribe();
+          this.newMessage = '';
+          this.messages$.next([]);
+        }
+      }));
+      return;
+    }
+    this.subscriptions.add(this.messageService.newMessage$.subscribe(message => this.prepend(message)));
+  }
+
+  private prepend(message: MessageDTO) {
+    const current = this.messages$.value;
+    if (message.chatId === this.chatId && !current.some(item => item.id === message.id)) {
+      this.messages$.next([message, ...current]);
+    }
+  }
+
+  private loadLatest() {
+    if (this.chatId === null) return;
+    this.latest?.unsubscribe();
+    this.latest = this.api.apiService.getMessagesBefore(this.chatId, undefined, pageSize).subscribe({
+      next: page => this.replaceLatest(page),
+      error: () => console.error('Не удалось обновить историю')
+    });
+    this.chatRequests.add(this.latest);
+  }
+
+  private replaceLatest(page: MessageDTO[]) {
+    const current = this.messages$.value;
+    const last = page.at(-1);
+    // Keep older pages only if the new snapshot joins the loaded history without a gap.
+    const overlap = page.length === pageSize ? current.findIndex(item => item.id === last?.id) : -1;
+    if (overlap >= 0 && this.before) {
+      this.messages$.next([...page, ...current.slice(overlap + 1)]);
+    } else {
+      this.older?.unsubscribe();
+      this.before = last?.sentAt;
+      this.hasMore = page.length === pageSize;
+      this.messages$.next(page);
+    }
   }
 
   ngOnDestroy() {
@@ -133,12 +183,13 @@ export class ChatDialogComponent implements OnInit {
   loadMoreMessages() {
     if (this.chatId === null || this.loading || !this.hasMore) return;
     this.loading = true;
-    this.chatRequests.add(this.api.apiService.getMessagesBefore(this.chatId, this.before)
+    this.older = this.api.apiService.getMessagesBefore(this.chatId, this.before)
       .pipe(finalize(() => this.loading = false))
       .subscribe({
         next: page => this.appendPage(page),
         error: () => console.error('Не удалось загрузить историю')
-      }));
+      });
+    this.chatRequests.add(this.older);
   }
 
   private loadUsers() {
@@ -149,6 +200,7 @@ export class ChatDialogComponent implements OnInit {
   }
 
   sendMessage() {
+    if (this.sending || this.chatId === null) return;
     if (!this.newMessage || this.newMessage.trim().length === 0) {
       this.showErrorHint = true;
       setTimeout(() => {
@@ -157,12 +209,25 @@ export class ChatDialogComponent implements OnInit {
       return;
     }
 
-    const messagePayload = {
-      chatId: this.chatId,
-      senderId: this.curId,
-      content: this.newMessage
-    };
-    if (this.wsService.sendMessage(messagePayload)) this.newMessage = '';
+    const chatId = this.chatId;
+    const content = this.newMessage;
+    if (!this.authService.oidc) {
+      if (this.wsService.sendMessage({ chatId, senderId: this.curId, content })) this.newMessage = '';
+      return;
+    }
+
+    this.sending = true;
+    this.chatRequests.add(this.api.apiService.sendMessage(chatId, { content })
+      .pipe(finalize(() => this.sending = false))
+      .subscribe({
+        next: message => {
+          this.prepend(message);
+          if (this.newMessage === content) this.newMessage = '';
+          // A GET started before the commit could erase the confirmed message.
+          if (this.latest && !this.latest.closed) this.loadLatest();
+        },
+        error: () => { /* The HTTP interceptor reports the failure. Keep the draft. */ }
+      }));
   }
 
   onDeleteChat(event: Event) {

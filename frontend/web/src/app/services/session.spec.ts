@@ -70,7 +70,7 @@ describe('Legacy chat sessions', () => {
     const publish = spyOn(Client.prototype, 'publish');
     spyOnProperty(Client.prototype, 'connected').and.returnValue(true);
     const chat = Object.assign(Object.create(ChatDialogComponent.prototype), {
-      newMessage: draft, curId: 7, chatId: 1, wsService: ws
+      newMessage: draft, curId: 7, chatId: 1, wsService: ws, authService: auth
     });
     ws.connect(7);
     flushMicrotasks();
